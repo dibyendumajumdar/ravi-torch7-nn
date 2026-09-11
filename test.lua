@@ -6142,7 +6142,8 @@ function nntest.AddConstant()
   module1:backward(module1.output,torch.rand(input1:size()))
 
   local err = (input1-input2):abs():max()
-  mytester:asserteq(err, 0, torch.typename(module1) ..
+  -- Adding then subtracting a constant can introduce floating-point rounding.
+  mytester:assertlt(err, precision, torch.typename(module1) ..
                           ' - inplace input change err ')
 
   local module3 = nn.AddConstant(torch.Tensor{1,2,3})
