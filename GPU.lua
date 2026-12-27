@@ -10,6 +10,7 @@
 -- The unit test is located in cunn.
 ------------------------------------------------------------------------
 local GPU, parent = torch.class("nn.GPU", "nn.Container")
+local unpack = unpack or table.unpack
 
 function GPU:__init(module, device, outdevice)
    parent.__init(self)

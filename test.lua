@@ -8908,9 +8908,9 @@ function nntest.FeatureLPPooling()
             sum_input = width * (k - 1) * stride + width * (width - 1) / 2
          else
             for w = 0, width - 1 do
-               sum_input = sum_input + math.pow((k - 1) * stride + w, pow)
+               sum_input = sum_input + ((k - 1) * stride + w)^pow
             end
-            sum_input = math.pow(sum_input, 1 / pow)
+            sum_input = sum_input^(1 / pow)
          end
 
          local diff = math.abs(val - sum_input)

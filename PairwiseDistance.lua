@@ -66,7 +66,7 @@ function PairwiseDistance:updateGradInput(input, gradOutput)
         self.gradInput[1]:cmul(self.outExpand:expand(self.gradInput[1]:size(1),
            self.gradInput[1]:size(2)))
      else
-        self.gradInput[1]:mul(math.pow(self.output[1] + 1e-6, -(self.norm-1)))
+        self.gradInput[1]:mul((self.output[1] + 1e-6)^(-(self.norm-1)))
      end
    end
    if input[1]:dim() == 1 then
