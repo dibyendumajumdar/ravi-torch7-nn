@@ -9113,7 +9113,7 @@ function nn.test(tests, seed)
    -- randomize stuff
    local seed = seed or (1e5 * torch.tic())
    print('Seed: ', seed)
-   math.randomseed(seed)
+   math.randomseed(math.floor(seed)) -- Lua 5.5 needs a whole number
    torch.manualSeed(seed)
    mytester:run(tests)
    torch.setnumthreads(nThreads)
