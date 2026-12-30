@@ -9766,6 +9766,375 @@ function nntest.VolumetricAveragePooling_padding()
    mytester:assert(tostring(module):find('1,2,1', 1, true) ~= nil, 'tostring shows the padding')
 end
 
+-- Modules from torch.nn of PyTorch v0.4.0
+
+function nntest.SELU()
+   local alpha, scale = 1.6732632423543772, 1.0507009873554805
+   local input = torch.Tensor{-2, -0.5, 0, 0.5, 2}
+   local expected = input:clone():apply(function(x)
+      return x > 0 and scale * x or scale * alpha * (math.exp(x) - 1)
+   end)
+   mytester:assertTensorEq(nn.SELU():forward(input), expected, 1e-12, 'SELU values')
+   mytester:assertlt(jac.testJacobian(nn.SELU(), torch.randn(3, 4)), precision, 'SELU jacobian')
+   local inplace = input:clone()
+   nn.SELU(true):forward(inplace)
+   mytester:assertTensorEq(inplace, expected, 1e-12, 'SELU in place')
+   -- a normalised input stays close to normalised
+   local out = nn.SELU():forward(torch.randn(200000))
+   mytester:assertlt(math.abs(out:mean()), 0.02, 'SELU keeps the mean')
+   mytester:assertlt(math.abs(out:std() - 1), 0.02, 'SELU keeps the standard deviation')
+end
+
+function nntest.AlphaDropout()
+   local p = 0.3
+   local module = nn.AlphaDropout(p)
+   local input = torch.randn(400000)
+   local output = module:forward(input)
+   mytester:assertlt(math.abs(output:mean()), 0.02, 'AlphaDropout keeps the mean')
+   mytester:assertlt(math.abs(output:std() - 1), 0.02, 'AlphaDropout keeps the standard deviation')
+   local dropped = module.noise:eq(0):sum() / input:nElement()
+   mytester:assertlt(math.abs(dropped - p), 0.01, 'AlphaDropout drops a fraction p')
+   -- the values: kept elements a * x + b, dropped elements a * alpha + b
+   local alpha, keep = -1.7580993408473766, 1 - p
+   local a = (keep + alpha * alpha * keep * (1 - keep)) ^ (-0.5)
+   local b = -a * alpha * (1 - keep)
+   local expected = torch.cmul(input, module.noise):mul(a):add(b):add(a * alpha, module.noise:clone():mul(-1):add(1))
+   mytester:assertTensorEq(output, expected, 1e-12, 'AlphaDropout values')
+   -- the gradient
+   local gradOutput = torch.randn(input:size())
+   mytester:assertTensorEq(module:backward(input, gradOutput), torch.cmul(gradOutput, module.noise):mul(a), 1e-12,
+      'AlphaDropout gradient')
+   module:evaluate()
+   mytester:assertTensorEq(module:forward(input), input, 0, 'AlphaDropout does nothing in evaluation')
+   mytester:assertTensorEq(module:backward(input, gradOutput), gradOutput, 0, 'AlphaDropout gradient in evaluation')
+   mytester:assertError(function() nn.AlphaDropout(1) end, 'AlphaDropout(1) is accepted')
+end
+
+function nntest.GroupNormalization()
+   local n, c, g, h, w = 3, 6, 2, 4, 5
+   local input = torch.randn(n, c, h, w):mul(3):add(2)
+   local module = nn.GroupNormalization(g, c)
+   local output = module:forward(input):clone()
+   -- each group of each sample has mean 0 and variance 1
+   local groups = output:view(n, g, -1)
+   mytester:assertlt(groups:mean(3):abs():max(), 1e-10, 'group means')
+   mytester:assertlt((torch.cmul(groups, groups):mean(3) - 1):abs():max(), 1e-4, 'group variances')
+   -- the value against the definition, for one group
+   local first = input[{1, {1, c / g}}]
+   local mean, var = first:mean(), first:var(1, true)
+   local flat = first:contiguous():view(-1)
+   var = (flat - mean):pow(2):mean()
+   mytester:assertTensorEq(output[{1, {1, c / g}}], (first - mean) / math.sqrt(var + 1e-5), 1e-10, 'values of one group')
+   -- the result does not depend on the other samples
+   local alone = nn.GroupNormalization(g, c):forward(input:narrow(1, 2, 1))
+   mytester:assertTensorEq(alone, output:narrow(1, 2, 1), 1e-12, 'independent of the batch')
+
+   -- affine parameters
+   module.weight:uniform(0.5, 1.5)
+   module.bias:uniform(-1, 1)
+   local affine = module:forward(input)
+   for k = 1, c do
+      mytester:assertTensorEq(affine[{{}, k}], output[{{}, k}] * module.weight[k] + module.bias[k], 1e-10, 'weight and bias')
+   end
+   for _, size in ipairs{{2, 4}, {2, 4, 3}, {2, 4, 3, 2}, {1, 4, 2, 2, 2}} do
+      local m = nn.GroupNormalization(2, 4)
+      m.weight:uniform(0.5, 1.5)
+      m.bias:uniform(-1, 1)
+      local x = torch.randn(table.unpack(size))
+      if #size == 2 then
+         -- two elements in a group: the outputs are -1 and 1 and the gradient is next to 0
+         mytester:assertTableEq(m:forward(x):size():totable(), size, '2D input')
+      else
+         mytester:assertlt(jac.testJacobian(m, x), precision, #size .. 'D jacobian')
+         mytester:assertlt(jac.testJacobianParameters(m, x, m.weight, m.gradWeight), precision, #size .. 'D weight jacobian')
+         mytester:assertlt(jac.testJacobianParameters(m, x, m.bias, m.gradBias), precision, #size .. 'D bias jacobian')
+      end
+   end
+   local plain = nn.GroupNormalization(2, 4, nil, false)
+   mytester:assert(plain.weight == nil and plain:parameters() == nil, 'no parameters without affine')
+   mytester:assertlt(jac.testJacobian(plain, torch.randn(2, 4, 3, 3)), precision, 'jacobian without affine')
+   mytester:assertError(function() nn.GroupNormalization(4, 6) end, 'channels not a multiple of groups')
+   mytester:assertError(function() module:forward(torch.randn(2, 4, 3, 3)) end, 'wrong number of channels')
+   -- one group: the whole sample is normalised
+   local whole = nn.GroupNormalization(1, c, nil, false):forward(input):view(n, -1)
+   mytester:assertlt(whole:mean(2):abs():max(), 1e-10, 'one group')
+end
+
+function nntest.InstanceNormalization()
+   local n, c = 3, 4
+   local input = torch.randn(n, c, 5, 6):mul(2):add(1)
+   local module = nn.InstanceNormalization(c)
+   mytester:assert(module.weight == nil, 'no weight by default')
+   local planes = module:forward(input):view(n, c, -1)
+   mytester:assertlt(planes:mean(3):abs():max(), 1e-10, 'plane means')
+   mytester:assertlt((torch.cmul(planes, planes):mean(3) - 1):abs():max(), 1e-4, 'plane variances')
+   -- the same as batch normalisation of each sample on its own
+   local bn = nn.SpatialBatchNormalization(c, 1e-5, 0.1, false)
+   for i = 1, n do
+      -- a batch of one is normalised with running statistics, so repeat the sample
+      local twice = torch.cat(input:narrow(1, i, 1), input:narrow(1, i, 1), 1)
+      mytester:assertTensorEq(module.output[i], bn:forward(twice)[1], 1e-10, 'against batch normalisation')
+   end
+   mytester:assertlt(jac.testJacobian(module, torch.randn(2, c, 4, 4)), precision, 'jacobian')
+   local affine = nn.InstanceNormalization(3, nil, true)
+   local x = torch.randn(2, 3, 5)
+   mytester:assertlt(jac.testJacobian(affine, x), precision, 'affine jacobian')
+   mytester:assertlt(jac.testJacobianParameters(affine, x, affine.weight, affine.gradWeight), precision, 'weight jacobian')
+end
+
+function nntest.EmbeddingBag()
+   local nIndex, nOutput = 10, 4
+   for _, mode in ipairs{'sum', 'mean'} do
+      local module = nn.EmbeddingBag(nIndex, nOutput, mode)
+      local input = torch.LongTensor{{1, 2, 4}, {4, 3, 9}}
+      local output = module:forward(input)
+      for i = 1, 2 do
+         local expected = module.weight[input[i][1]] + module.weight[input[i][2]] + module.weight[input[i][3]]
+         if mode == 'mean' then expected:div(3) end
+         mytester:assertTensorEq(output[i], expected, 1e-12, mode .. ' of a bag')
+      end
+      -- bags of different sizes, the second one empty
+      local indices = torch.LongTensor{1, 2, 4, 5, 4, 3, 2, 9}
+      local offsets = torch.LongTensor{1, 5, 5, 8}
+      local out = module:forward({indices, offsets}):clone()
+      mytester:assertTableEq(out:size():totable(), {4, nOutput}, 'output size with offsets')
+      local first = module.weight[1] + module.weight[2] + module.weight[4] + module.weight[5]
+      if mode == 'mean' then first:div(4) end
+      mytester:assertTensorEq(out[1], first, 1e-12, mode .. ' with offsets')
+      mytester:assertTensorEq(out[2], torch.zeros(nOutput), 0, 'an empty bag gives zeros')
+      mytester:assertTensorEq(out[4], module.weight[9], 1e-12, 'the last bag goes to the end')
+
+      -- the gradient of the weight, against finite differences
+      for _, inp in ipairs{input, {indices, offsets}} do
+         local weights = torch.rand(module:forward(inp):size())
+         local function value() return torch.cmul(module:forward(inp), weights):sum() end
+         module:zeroGradParameters()
+         module:forward(inp)
+         module:backward(inp, weights)
+         local flat, gflat = module.weight:view(-1), module.gradWeight:view(-1)
+         local maxerr = 0
+         for i = 1, flat:nElement() do
+            local orig = flat[i]
+            flat[i] = orig + 1e-6; local up = value()
+            flat[i] = orig - 1e-6; local down = value()
+            flat[i] = orig
+            maxerr = math.max(maxerr, math.abs((up - down) / 2e-6 - gflat[i]))
+         end
+         mytester:assertlt(maxerr, 1e-6, mode .. ' weight gradient')
+      end
+      -- the same as a lookup table followed by the sum or the mean
+      local seq = nn.Sequential():add(nn.LookupTable(nIndex, nOutput)):add(mode == 'sum' and nn.Sum(2) or nn.Mean(2))
+      seq:get(1).weight:copy(module.weight)
+      mytester:assertTensorEq(module:forward(input), seq:forward(input), 1e-12, 'against LookupTable')
+   end
+   local module = nn.EmbeddingBag(5, 3)
+   local params, gradParams = module:getParameters()
+   mytester:asserteq(params:nElement(), 15, 'number of parameters')
+   params:fill(2)
+   mytester:assertTensorEq(module:forward(torch.LongTensor{{1, 2}}), torch.Tensor{{2, 2, 2}}, 0, 'parameters are shared with the lookup')
+   mytester:asserteq(module:float():forward(torch.LongTensor{{1, 2}}):type(), 'torch.FloatTensor', 'float')
+   mytester:assertError(function() nn.EmbeddingBag(5, 3, 'max') end, 'unknown mode')
+end
+
+function nntest.BCEWithLogitsCriterion()
+   local input, target = torch.randn(5, 4):mul(3), torch.rand(5, 4):gt(0.5):double()
+   for _, sizeAverage in ipairs{true, false} do
+      for _, weights in ipairs{false, torch.rand(4), torch.rand(5, 4)} do
+         weights = weights or nil
+         local crit = nn.BCEWithLogitsCriterion(weights, sizeAverage)
+         if not weights or weights:dim() == 1 then
+            -- BCECriterion takes 1D weights only
+            local bce = nn.BCECriterion(weights, sizeAverage)
+            local sigmoid = nn.Sigmoid()
+            -- BCECriterion adds 1e-12 inside its logarithms, so the two agree to about 1e-8 only
+            mytester:assertalmosteq(crit:forward(input, target), bce:forward(sigmoid:forward(input), target), 1e-6,
+               'against Sigmoid and BCECriterion')
+            local expected = sigmoid:backward(input, bce:backward(sigmoid.output, target))
+            mytester:assertTensorEq(crit:backward(input, target), expected, 1e-6, 'gradient against Sigmoid and BCECriterion')
+         else
+            local plain = nn.BCEWithLogitsCriterion(nil, false)
+            plain.reduce = false
+            local expected = torch.cmul(plain:forward(input, target), weights):sum()
+            mytester:assertalmosteq(crit:forward(input, target), sizeAverage and expected / 20 or expected, 1e-9, 'weights of the input size')
+         end
+         criterionJacobianTest(crit, input, target)
+      end
+   end
+   -- large values stay finite
+   local crit = nn.BCEWithLogitsCriterion()
+   local big = torch.Tensor{-800, 800, -800, 800}
+   local t = torch.Tensor{0, 1, 1, 0}
+   mytester:assertalmosteq(crit:forward(big, t), 400, 1e-9, 'large inputs')
+   mytester:assertTensorEq(crit:backward(big, t), torch.Tensor{0, 0, -0.25, 0.25}, 1e-12, 'gradient of large inputs')
+   -- reduce = false
+   crit.reduce = false
+   local losses = crit:forward(input, target)
+   mytester:assertTableEq(losses:size():totable(), {5, 4}, 'reduce false output size')
+   crit.reduce = nil
+   crit.sizeAverage = false
+   mytester:assertalmosteq(losses:sum(), crit:forward(input, target), 1e-9, 'reduce false sums to the loss')
+   crit.reduce = false
+   local go = torch.rand(5, 4)
+   local ones = crit:backward(input, target):clone()
+   mytester:assertTensorEq(crit:backward(input, target, go), torch.cmul(ones, go), 1e-12, 'reduce false gradOutput')
+end
+
+function nntest.PoissonNLLCriterion()
+   local target = torch.Tensor{{0, 1, 2}, {3, 7, 0}}
+   local logRate = torch.randn(2, 3)
+   local rate = torch.rand(2, 3):add(0.5)
+   -- values
+   local crit = nn.PoissonNLLCriterion()
+   mytester:assertalmosteq(crit:forward(logRate, target), (torch.exp(logRate) - torch.cmul(target, logRate)):mean(), 1e-12,
+      'log input value')
+   crit = nn.PoissonNLLCriterion(false)
+   mytester:assertalmosteq(crit:forward(rate, target), (rate - torch.cmul(target, torch.log(rate + 1e-8))):mean(), 1e-12,
+      'plain input value')
+   -- full: adds the Stirling term for targets above 1
+   local stirling = 0
+   target:apply(function(t)
+      if t > 1 then stirling = stirling + t * math.log(t) - t + 0.5 * math.log(2 * math.pi * t) end
+   end)
+   local full = nn.PoissonNLLCriterion(true, true, false)
+   local plain = nn.PoissonNLLCriterion(true, false, false)
+   mytester:assertalmosteq(full:forward(logRate, target) - plain:forward(logRate, target), stirling, 1e-10, 'full')
+   mytester:assertTensorEq(full:backward(logRate, target), plain:backward(logRate, target), 0, 'full has the same gradient')
+   -- the exact negative log likelihood for a small case: full is close to it
+   local exact = nn.PoissonNLLCriterion(true, true, false):forward(torch.Tensor{math.log(4)}, torch.Tensor{6})
+   mytester:assertalmosteq(exact, 4 - 6 * math.log(4) + math.log(720), 0.02, 'full against the exact value')
+   for _, logInput in ipairs{true, false} do
+      for _, sizeAverage in ipairs{true, false} do
+         for _, isFull in ipairs{true, false} do
+            criterionJacobianTest(nn.PoissonNLLCriterion(logInput, isFull, sizeAverage), logInput and logRate or rate, target)
+         end
+      end
+   end
+   crit = nn.PoissonNLLCriterion()
+   crit.reduce = false
+   mytester:assertTensorEq(crit:forward(logRate, target), torch.exp(logRate) - torch.cmul(target, logRate), 1e-12, 'reduce false')
+   mytester:assertTensorEq(crit:backward(logRate, target), torch.exp(logRate) - target, 1e-12, 'reduce false gradient')
+end
+
+function nntest.TripletMarginCriterion()
+   local function numeric(crit, input, name)
+      local grads = crit:backward(input)
+      local got = {grads[1]:clone(), grads[2]:clone(), grads[3]:clone()}
+      for k = 1, 3 do
+         local flat, gflat = input[k]:view(-1), got[k]:view(-1)
+         local maxerr = 0
+         for i = 1, flat:nElement() do
+            local orig = flat[i]
+            flat[i] = orig + 1e-6; local up = crit:forward(input)
+            flat[i] = orig - 1e-6; local down = crit:forward(input)
+            flat[i] = orig
+            maxerr = math.max(maxerr, math.abs((up - down) / 2e-6 - gflat[i]))
+         end
+         mytester:assertlt(maxerr, 1e-6, name .. ': gradient of input ' .. k)
+      end
+   end
+   local a, p, n = torch.randn(6, 5), torch.randn(6, 5), torch.randn(6, 5)
+   -- the value
+   local crit = nn.TripletMarginCriterion()
+   local dp = (a - p + 1e-6):norm(2, 2)
+   local dn = (a - n + 1e-6):norm(2, 2)
+   local expected = (dp - dn + 1):cmax(0)
+   mytester:assertalmosteq(crit:forward({a, p, n}), expected:mean(), 1e-12, 'value')
+   crit.reduce = false
+   mytester:assertTensorEq(crit:forward({a, p, n}), expected:view(-1), 1e-12, 'reduce false')
+   mytester:assertalmosteq(nn.TripletMarginCriterion(1, 2, 1e-6, false, false):forward({a, p, n}), expected:sum(), 1e-12, 'sum')
+   -- swap
+   local ds = (p - n + 1e-6):norm(2, 2)
+   local swapped = (dp - torch.cmin(dn, ds) + 1):cmax(0)
+   mytester:assertalmosteq(nn.TripletMarginCriterion(1, 2, 1e-6, true):forward({a, p, n}), swapped:mean(), 1e-12, 'swap value')
+   -- a far negative gives no loss and no gradient
+   local far = nn.TripletMarginCriterion(0.5)
+   local farInput = {torch.zeros(1, 3), torch.zeros(1, 3):add(0.1), torch.zeros(1, 3):add(10)}
+   mytester:asserteq(far:forward(farInput), 0, 'no loss when the negative is far')
+   mytester:asserteq(far:backward(farInput)[1]:abs():sum(), 0, 'no gradient when the negative is far')
+   -- gradients
+   for _, margin in ipairs{1, 5} do
+      for _, norm in ipairs{1, 2, 3} do
+         for _, swap in ipairs{false, true} do
+            for _, sizeAverage in ipairs{true, false} do
+               numeric(nn.TripletMarginCriterion(margin, norm, 1e-6, swap, sizeAverage), {a, p, n},
+                  string.format('margin %d p %d swap %s average %s', margin, norm, tostring(swap), tostring(sizeAverage)))
+            end
+         end
+      end
+   end
+   -- 1D inputs
+   local one = nn.TripletMarginCriterion()
+   mytester:assertalmosteq(one:forward({a[1], p[1], n[1]}), expected[1][1], 1e-12, '1D value')
+   mytester:assertTableEq(one:backward({a[1], p[1], n[1]})[2]:size():totable(), {5}, '1D gradient size')
+end
+
+function nntest.WeightInit()
+   local init = nn.init
+   mytester:asserteq(init.calculateGain('linear'), 1, 'gain linear')
+   mytester:asserteq(init.calculateGain('sigmoid'), 1, 'gain sigmoid')
+   mytester:assertalmosteq(init.calculateGain('tanh'), 5 / 3, 1e-12, 'gain tanh')
+   mytester:assertalmosteq(init.calculateGain('relu'), math.sqrt(2), 1e-12, 'gain relu')
+   mytester:assertalmosteq(init.calculateGain('leaky_relu'), math.sqrt(2 / (1 + 1e-4)), 1e-12, 'gain leaky relu')
+   mytester:assertalmosteq(init.calculateGain('leaky_relu', 0.2), math.sqrt(2 / 1.04), 1e-12, 'gain leaky relu 0.2')
+   mytester:assertError(function() init.calculateGain('swish') end, 'unknown nonlinearity')
+
+   local fanIn, fanOut = init.calculateFanInAndFanOut(torch.Tensor(8, 3, 5, 5))
+   mytester:asserteq(fanIn, 75, 'fan in'); mytester:asserteq(fanOut, 200, 'fan out')
+   fanIn, fanOut = init.calculateFanInAndFanOut(torch.Tensor(8, 3))
+   mytester:asserteq(fanIn, 3, 'fan in of a matrix'); mytester:asserteq(fanOut, 8, 'fan out of a matrix')
+   mytester:assertError(function() init.calculateFanInAndFanOut(torch.Tensor(8)) end, 'fan of a vector')
+
+   local big = torch.Tensor(200, 100, 3, 3) -- fan in 900, fan out 1800
+   local t = init.uniform(big, -2, 3)
+   mytester:assert(t == big, 'the tensor is returned')
+   mytester:assert(t:min() >= -2 and t:max() <= 3 and math.abs(t:mean() - 0.5) < 0.02, 'uniform')
+   init.normal(big, 1, 2)
+   mytester:assert(math.abs(big:mean() - 1) < 0.02 and math.abs(big:std() - 2) < 0.02, 'normal')
+   mytester:asserteq(init.constant(big, 3):min(), 3, 'constant')
+
+   init.xavierUniform(big, 2)
+   local a = 2 * math.sqrt(6 / 2700)
+   mytester:assert(big:max() <= a and big:min() >= -a, 'xavier uniform bounds')
+   mytester:assertalmosteq(big:std(), a / math.sqrt(3), 0.002, 'xavier uniform spread')
+   init.xavierNormal(big)
+   mytester:assertalmosteq(big:std(), math.sqrt(2 / 2700), 0.0005, 'xavier normal')
+   init.kaimingUniform(big)
+   local bound = math.sqrt(3) * math.sqrt(2) / 30
+   mytester:assert(big:max() <= bound and big:min() >= -bound, 'kaiming uniform bounds')
+   mytester:assertalmosteq(big:std(), math.sqrt(2) / 30, 0.001, 'kaiming uniform spread')
+   init.kaimingNormal(big, 0, 'fan_out', 'relu')
+   mytester:assertalmosteq(big:std(), math.sqrt(2 / 1800), 0.0005, 'kaiming normal, fan out')
+   init.kaimingNormal(big, 0.5)
+   mytester:assertalmosteq(big:std(), math.sqrt(2 / 1.25) / 30, 0.0005, 'kaiming normal, slope 0.5')
+   mytester:assertError(function() init.kaimingNormal(big, 0, 'fan_avg') end, 'unknown mode')
+
+   mytester:assertTensorEq(init.eye(torch.Tensor(2, 3)), torch.Tensor{{1, 0, 0}, {0, 1, 0}}, 0, 'eye')
+   -- dirac: the convolution copies its input
+   local conv = nn.SpatialConvolution(3, 5, 3, 3, 1, 1, 1, 1)
+   init.dirac(conv.weight); conv.bias:zero()
+   local image = torch.rand(3, 6, 6)
+   local out = conv:forward(image)
+   mytester:assertTensorEq(out:narrow(1, 1, 3), image, 1e-12, 'dirac copies the input planes')
+   mytester:asserteq(out:narrow(1, 4, 2):abs():sum(), 0, 'dirac leaves the other planes at 0')
+   mytester:asserteq(init.dirac(torch.Tensor(4, 2, 5)):sum(), 2, 'dirac 3D')
+   mytester:asserteq(init.dirac(torch.Tensor(2, 2, 3, 3, 3))[2][2][2][2][2], 1, 'dirac 5D')
+
+   -- orthogonal
+   for _, size in ipairs{{4, 9}, {9, 4}, {5, 5}, {6, 2, 2, 2}} do
+      local w = init.orthogonal(torch.Tensor(table.unpack(size)), 2)
+      local m = w:view(size[1], -1)
+      local rows, cols = m:size(1), m:size(2)
+      local gram = rows <= cols and m * m:t() or m:t() * m
+      mytester:assertTensorEq(gram, torch.eye(math.min(rows, cols)) * 4, 1e-9, 'orthogonal ' .. table.concat(size, 'x'))
+   end
+   -- sparse
+   local s = init.sparse(torch.Tensor(20, 7), 0.25, 0.5)
+   for col = 1, 7 do
+      mytester:asserteq(s:select(2, col):eq(0):sum(), 5, 'zeros in a column')
+   end
+   mytester:assertError(function() init.sparse(torch.Tensor(2, 2, 2), 0.1) end, 'sparse 3D')
+end
+
 mytester:add(nntest)
 
 jac = nn.Jacobian
