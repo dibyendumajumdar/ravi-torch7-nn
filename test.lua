@@ -10055,6 +10055,45 @@ function nntest.EmbeddingBag()
    mytester:assertError(function() nn.EmbeddingBag(5, 3, 'max') end, 'unknown mode')
 end
 
+function nntest.EmbeddingBagFirstOffset()
+   for _, mode in ipairs{'sum', 'mean'} do
+      local module = nn.EmbeddingBag(3, 1, mode)
+      module.weight:copy(torch.Tensor{{1}, {2}, {3}})
+      local indices = torch.LongTensor{1, 2, 3}
+      local offsets = torch.LongTensor{1}
+      local input = {indices, offsets}
+      local gradOutput = torch.Tensor{{1}}
+
+      -- Populate the scratch buffer, then change the offset in place.
+      module:zeroGradParameters()
+      local output = module:forward(input):clone()
+      module:backward(input, gradOutput)
+      for _, first in ipairs{2, 0, -1, 4} do
+         offsets[1] = first
+         local label = mode .. ' with first offset ' .. first
+         local function reject(f)
+            local saved = module.gradWeight:clone()
+            mytester:assertErrorPattern(f, 'first offset must be 1', label)
+            mytester:assertTensorEq(module.output, output, 0, label .. ' changed output')
+            mytester:assertTensorEq(module.gradWeight, saved, 0, label .. ' changed gradients')
+         end
+         reject(function() module:forward(input) end)
+         reject(function() module:backward(input, gradOutput) end)
+         module:zeroGradParameters()
+         reject(function() module:accGradParameters(input, gradOutput, 1) end)
+      end
+
+      -- Reuse the module with empty first and last bags.
+      input[2] = torch.LongTensor{1, 1, 3, 4}
+      module:zeroGradParameters()
+      local expected = torch.Tensor{{0}, {mode == 'sum' and 3 or 1.5}, {3}, {0}}
+      mytester:assertTensorEq(module:forward(input), expected, 0, mode .. ' empty bags')
+      module:backward(input, torch.Tensor{{9}, {4}, {3}, {8}})
+      local g = mode == 'sum' and 4 or 2
+      mytester:assertTensorEq(module.gradWeight, torch.Tensor{{g}, {g}, {3}}, 0, mode .. ' after rejection')
+   end
+end
+
 function nntest.BCEWithLogitsCriterion()
    local input, target = torch.randn(5, 4):mul(3), torch.rand(5, 4):gt(0.5):double()
    for _, sizeAverage in ipairs{true, false} do

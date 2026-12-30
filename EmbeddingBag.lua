@@ -30,6 +30,8 @@ end
 
 -- first index and length of every bag
 local function bags(indices, offsets)
+   assert(indices:dim() == 1 and offsets:dim() == 1, 'indices and offsets must be 1D')
+   assert(offsets:nElement() > 0 and offsets[1] == 1, 'first offset must be 1')
    local n, list = indices:nElement(), {}
    for i = 1, offsets:nElement() do
       local first = offsets[i]
@@ -44,10 +46,10 @@ function EmbeddingBag:updateOutput(input)
    local nOutput = self.weight:size(2)
    if torch.type(input) == 'table' then
       local indices, offsets = input[1], input[2]
-      assert(indices:dim() == 1 and offsets:dim() == 1, 'indices and offsets must be 1D')
+      local list = bags(indices, offsets)
       local embedded = self.lookup:updateOutput(indices)
       self.output:resize(offsets:nElement(), nOutput):zero()
-      for i, bag in ipairs(bags(indices, offsets)) do
+      for i, bag in ipairs(list) do
          if bag[2] > 0 then
             local sum = embedded:narrow(1, bag[1], bag[2]):sum(1)
             if self.mode == 'mean' then
@@ -75,8 +77,9 @@ function EmbeddingBag:accGradParameters(input, gradOutput, scale)
    self._grad = self._grad or gradOutput.new()
    if torch.type(input) == 'table' then
       local indices, offsets = input[1], input[2]
+      local list = bags(indices, offsets)
       self._grad:resize(indices:nElement(), nOutput)
-      for i, bag in ipairs(bags(indices, offsets)) do
+      for i, bag in ipairs(list) do
          if bag[2] > 0 then
             local rows = self._grad:narrow(1, bag[1], bag[2])
             rows:copy(gradOutput:narrow(1, i, 1):expand(bag[2], nOutput))
