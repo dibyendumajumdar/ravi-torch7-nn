@@ -18,13 +18,14 @@ function MultiLabelMarginCriterion:updateOutput(input, target)
       target,
       self.output_tensor,
       self.isTarget,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output
 end
 
-function MultiLabelMarginCriterion:updateGradInput(input, target)
+function MultiLabelMarginCriterion:updateGradInput(input, target, gradOutput)
    if torch.typename(input):find('torch%.Cuda.*Tensor') then
      target = torch.CudaLongTensor and target:cudaLong() or target
    else
@@ -33,9 +34,11 @@ function MultiLabelMarginCriterion:updateGradInput(input, target)
    input.THNN.MultiLabelMarginCriterion_updateGradInput(
       input,
       target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
       self.isTarget,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
    return self.gradInput
 end

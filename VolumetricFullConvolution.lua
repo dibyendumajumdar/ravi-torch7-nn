@@ -112,6 +112,7 @@ function VolumetricFullConvolution:updateOutput(input)
       THNN.optionalTensor(self.bias),
       self.finput,
       self.fgradInput,
+      self.kT, self.kW, self.kH,
       self.dT, self.dW, self.dH,
       self.padT, self.padW, self.padH,
       adjT, adjW, adjH
@@ -151,6 +152,7 @@ function VolumetricFullConvolution:updateGradInput(input, gradOutput)
       self.weight,
       self.finput,
       self.fgradInput,
+      self.kT, self.kW, self.kH,
       self.dT, self.dW, self.dH,
       self.padT, self.padW, self.padH,
       adjT, adjW, adjH
@@ -196,6 +198,7 @@ function VolumetricFullConvolution:accGradParameters(input, gradOutput, scale)
       THNN.optionalTensor(self.gradBias),
       self.finput,
       self.fgradInput,
+      self.kT, self.kW, self.kH,
       self.dT, self.dW, self.dH,
       self.padT, self.padW, self.padH,
       adjT, adjW, adjH,

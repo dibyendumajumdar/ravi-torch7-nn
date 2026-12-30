@@ -12,8 +12,36 @@ function Criterion:forward(input, target)
    return self:updateOutput(input, target)
 end
 
-function Criterion:backward(input, target)
-   return self:updateGradInput(input, target)
+function Criterion:backward(input, target, gradOutput)
+   return self:updateGradInput(input, target, gradOutput)
+end
+
+-- For the criteria that have a `reduce` field. By default the loss is one number: the sum or
+-- the average of the losses of the elements. With `reduce = false` the output is a tensor with
+-- the loss of each element (or of each sample, depending on the criterion) and
+-- `sizeAverage` is not used.
+function Criterion:lossOutput(output_tensor)
+   if self.reduce == false then
+      return output_tensor
+   end
+   return output_tensor[1]
+end
+
+-- The gradient of the final value with respect to the output of the criterion. When the caller
+-- gives none it is 1 for each loss: the gradient of the loss, or of the sum of the losses
+-- when `reduce` is false.
+function Criterion:lossGradOutput(gradOutput)
+   if gradOutput then
+      return gradOutput
+   end
+   self.gradOutput_tensor = self.gradOutput_tensor or self.gradInput.new()
+   if self.reduce == false then
+      assert(self.output_tensor, 'call forward before backward')
+      self.gradOutput_tensor:resizeAs(self.output_tensor):fill(1)
+   else
+      self.gradOutput_tensor:resize(1):fill(1)
+   end
+   return self.gradOutput_tensor
 end
 
 function Criterion:updateGradInput(input, target)

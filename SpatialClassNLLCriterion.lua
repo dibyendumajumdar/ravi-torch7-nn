@@ -1,8 +1,9 @@
 local THNN = require 'nn.THNN'
 local SpatialClassNLLCriterion, parent = torch.class('nn.SpatialClassNLLCriterion', 'nn.Criterion')
 
-function SpatialClassNLLCriterion:__init(weights, sizeAverage)
+function SpatialClassNLLCriterion:__init(weights, sizeAverage, ignoreIndex)
     parent.__init(self)
+    self.ignoreIndex = ignoreIndex or -100 -- this target index will be ignored
     if sizeAverage ~= nil then
        self.sizeAverage = sizeAverage
     else
@@ -46,13 +47,15 @@ function SpatialClassNLLCriterion:updateOutput(input, target)
       self.output_tensor,
       self.sizeAverage,
       THNN.optionalTensor(self.weights),
-      self.total_weight_tensor
+      self.total_weight_tensor,
+      self.ignoreIndex or -100,
+      self.reduce ~= false
    )
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output, self.total_weight_tensor[1]
 end
 
-function SpatialClassNLLCriterion:updateGradInput(input, target)
+function SpatialClassNLLCriterion:updateGradInput(input, target, gradOutput)
    if type(target) == 'number' then
       if torch.typename(input):find('torch%.Cuda.*Tensor') then
           self.target = torch.CudaLongTensor and self.target:cudaLong() or self.target:cuda()
@@ -71,10 +74,13 @@ function SpatialClassNLLCriterion:updateGradInput(input, target)
    input.THNN.SpatialClassNLLCriterion_updateGradInput(
       input,
       self.target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
       self.sizeAverage,
       THNN.optionalTensor(self.weights),
-      self.total_weight_tensor
+      self.total_weight_tensor,
+      self.ignoreIndex or -100,
+      self.reduce ~= false
    )
 
    return self.gradInput

@@ -117,7 +117,8 @@ function UpSampling:updateOutput(input)
             input,
             self.output,
             self.outputSize[ydim],
-            self.outputSize[xdim]
+            self.outputSize[xdim],
+            self.alignCorners ~= false
          )
       end
    else
@@ -133,7 +134,8 @@ function UpSampling:updateOutput(input)
             self.output,
             self.outputSize[zdim],
             self.outputSize[ydim],
-            self.outputSize[xdim]
+            self.outputSize[xdim],
+            self.alignCorners ~= false
          )
       end
    end
@@ -172,7 +174,8 @@ function UpSampling:updateGradInput(input, gradOutput)
             input:size(3),
             input:size(4),
             self.outputSize[ydim],
-            self.outputSize[xdim]
+            self.outputSize[xdim],
+            self.alignCorners ~= false
          )
       end
    else
@@ -194,7 +197,8 @@ function UpSampling:updateGradInput(input, gradOutput)
             input:size(5),
             self.outputSize[zdim],
             self.outputSize[ydim],
-            self.outputSize[xdim]
+            self.outputSize[xdim],
+            self.alignCorners ~= false
          )
       end
    end

@@ -10,7 +10,6 @@ end
 
 function Tanh:updateGradInput(input, gradOutput)
    input.THNN.Tanh_updateGradInput(
-      input,
       gradOutput,
       self.gradInput,
       self.output

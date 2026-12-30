@@ -12,8 +12,7 @@ function PReLU:updateOutput(input)
    input.THNN.PReLU_updateOutput(
       input,
       self.output,
-      self.weight,
-      self.nOutputPlane
+      self.weight
    )
    return self.output
 end
@@ -23,24 +22,18 @@ function PReLU:updateGradInput(input, gradOutput)
       input,
       gradOutput,
       self.gradInput,
-      self.weight,
-      self.nOutputPlane
+      self.weight
    )
    return self.gradInput
 end
 
 function PReLU:accGradParameters(input, gradOutput, scale)
-   self.gradWeightBuf = self.gradWeightBuf or input.new()
-   self.gradWeightBuf2 = self.gradWeightBuf2 or input.new()
    input.THNN.PReLU_accGradParameters(
       input,
       gradOutput,
       self.gradInput,
       self.weight,
       self.gradWeight,
-      self.gradWeightBuf,
-      self.gradWeightBuf2,
-      self.nOutputPlane,
       scale or 1
    )
    return self.gradWeight

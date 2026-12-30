@@ -10,7 +10,6 @@ end
 
 function Sigmoid:updateGradInput(input, gradOutput)
    input.THNN.Sigmoid_updateGradInput(
-      input,
       gradOutput,
       self.gradInput,
       self.output

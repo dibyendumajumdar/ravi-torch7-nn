@@ -9193,6 +9193,205 @@ function nntest.BatchNormalization_buffers()
    mytester:assertTableEq(gradInput:size():totable(), {2, 3, 4, 5}, 'spatial gradInput size')
 end
 
+-- `reduce = false`: the criterion returns the loss of each element instead of their sum or average
+function nntest.Criterion_reduceFalse_elementwise()
+   local input = torch.rand(4, 5):mul(0.8):add(0.1)
+   local targets = {
+      AbsCriterion = torch.rand(4, 5),
+      MSECriterion = torch.rand(4, 5),
+      SmoothL1Criterion = torch.rand(4, 5):mul(3),
+      DistKLDivCriterion = torch.rand(4, 5),
+      BCECriterion = torch.rand(4, 5):gt(0.5):double(),
+      SoftMarginCriterion = torch.rand(4, 5):gt(0.5):double():mul(2):add(-1),
+   }
+   for name, target in pairs(targets) do
+      local sum = nn[name]()
+      sum.sizeAverage = false
+      local expected = sum:forward(input, target)
+      local expectedGrad = sum:backward(input, target):clone()
+
+      local crit = nn[name]()
+      crit.reduce = false
+      local output = crit:forward(input, target)
+      mytester:assert(torch.isTensor(output), name .. ': output should be a tensor')
+      mytester:assertTableEq(output:size():totable(), {4, 5}, name .. ': output size')
+      mytester:assertalmosteq(output:sum(), expected, 1e-10, name .. ': sum of the losses')
+      -- without a gradOutput the gradient is that of the sum of the losses
+      local grad = crit:backward(input, target)
+      mytester:assertTensorEq(grad, expectedGrad, 1e-10, name .. ': gradient of the sum')
+      -- with a gradOutput each loss gets its own weight
+      local gradOutput = torch.rand(4, 5)
+      local weighted = crit:backward(input, target, gradOutput)
+      mytester:assertTensorEq(weighted, torch.cmul(expectedGrad, gradOutput), 1e-10, name .. ': weighted gradient')
+
+      -- switching back gives a number again
+      crit.reduce = true
+      crit.sizeAverage = false
+      mytester:assertalmosteq(crit:forward(input, target), expected, 1e-10, name .. ': reduce switched back on')
+      mytester:assertTensorEq(crit:backward(input, target), expectedGrad, 1e-10, name .. ': gradient, reduce back on')
+      -- a gradOutput of one element scales the gradient of the reduced loss
+      mytester:assertTensorEq(crit:backward(input, target, torch.Tensor{3}), expectedGrad * 3, 1e-10,
+         name .. ': scaled gradient')
+   end
+end
+
+function nntest.Criterion_reduceFalse_perSample()
+   local nSample, nClass = 6, 4
+   local input = torch.rand(nSample, nClass)
+   local target = torch.Tensor(nSample):random(1, nClass)
+
+   -- ClassNLLCriterion: one loss for each sample
+   local logp = nn.LogSoftMax():forward(input):clone()
+   local crit = nn.ClassNLLCriterion()
+   crit.reduce = false
+   local output = crit:forward(logp, target)
+   mytester:assertTableEq(output:size():totable(), {nSample}, 'ClassNLL output size')
+   for i = 1, nSample do
+      mytester:assertalmosteq(output[i], -logp[i][target[i]], 1e-12, 'ClassNLL loss of sample ' .. i)
+   end
+   local sum = nn.ClassNLLCriterion(nil, false)
+   mytester:assertalmosteq(output:sum(), sum:forward(logp, target), 1e-10, 'ClassNLL sum')
+   mytester:assertTensorEq(crit:backward(logp, target), sum:backward(logp, target), 1e-12, 'ClassNLL gradient')
+   -- class weights and the ignored index apply to each loss
+   local weights = torch.rand(nClass)
+   crit = nn.ClassNLLCriterion(weights, true, target[2])
+   crit.reduce = false
+   output = crit:forward(logp, target)
+   for i = 1, nSample do
+      local expected = target[i] == target[2] and 0 or -logp[i][target[i]] * weights[target[i]]
+      mytester:assertalmosteq(output[i], expected, 1e-12, 'weighted ClassNLL loss of sample ' .. i)
+   end
+
+   -- MultiMarginCriterion and MultiLabelMarginCriterion: one loss for each sample,
+   -- and the usual output is their average
+   for p = 1, 2 do
+      local avg = nn.MultiMarginCriterion(p)
+      local mm = nn.MultiMarginCriterion(p)
+      mm.reduce = false
+      output = mm:forward(input, target)
+      mytester:assertTableEq(output:size():totable(), {nSample}, 'MultiMargin output size')
+      mytester:assertalmosteq(output:mean(), avg:forward(input, target), 1e-10, 'MultiMargin mean, p=' .. p)
+      mytester:assertTensorEq(mm:backward(input, target) / nSample, avg:backward(input, target), 1e-10,
+         'MultiMargin gradient, p=' .. p)
+   end
+   local mltarget = torch.zeros(nSample, nClass)
+   for i = 1, nSample do mltarget[i][1] = target[i] end
+   local avg = nn.MultiLabelMarginCriterion()
+   local ml = nn.MultiLabelMarginCriterion()
+   ml.reduce = false
+   output = ml:forward(input, mltarget)
+   mytester:assertTableEq(output:size():totable(), {nSample}, 'MultiLabelMargin output size')
+   mytester:assertalmosteq(output:mean(), avg:forward(input, mltarget), 1e-10, 'MultiLabelMargin mean')
+   mytester:assertTensorEq(ml:backward(input, mltarget) / nSample, avg:backward(input, mltarget), 1e-10,
+      'MultiLabelMargin gradient')
+end
+
+function nntest.SpatialClassNLLCriterion_reduceAndIgnoreIndex()
+   local nBatch, nClass, h, w = 2, 3, 4, 5
+   local logp = nn.SpatialLogSoftMax():forward(torch.rand(nBatch, nClass, h, w)):clone()
+   local target = torch.Tensor(nBatch, h, w):random(1, nClass)
+
+   local crit = nn.SpatialClassNLLCriterion()
+   crit.reduce = false
+   local output = crit:forward(logp, target)
+   mytester:assertTableEq(output:size():totable(), {nBatch, h, w}, 'output size')
+   mytester:assertalmosteq(output[2][3][4], -logp[2][target[2][3][4]][3][4], 1e-12, 'loss of one pixel')
+   local sum = nn.SpatialClassNLLCriterion(nil, false)
+   mytester:assertalmosteq(output:sum(), sum:forward(logp, target), 1e-10, 'sum of the losses')
+   mytester:assertTensorEq(crit:backward(logp, target), sum:backward(logp, target), 1e-12, 'gradient')
+
+   -- pixels whose target is ignoreIndex do not count
+   local ignore = nn.SpatialClassNLLCriterion(nil, true, 2)
+   local expected, n = 0, 0
+   for b = 1, nBatch do for y = 1, h do for x = 1, w do
+      local t = target[b][y][x]
+      if t ~= 2 then expected = expected - logp[b][t][y][x]; n = n + 1 end
+   end end end
+   mytester:assertalmosteq(ignore:forward(logp, target), expected / n, 1e-10, 'loss with ignoreIndex')
+   local grad = ignore:backward(logp, target)
+   mytester:asserteq(grad:select(2, 2):abs():sum(), 0, 'no gradient for the ignored class')
+   -- the default ignores nothing
+   mytester:assertalmosteq(nn.SpatialClassNLLCriterion():forward(logp, target), output:mean(), 1e-10, 'default')
+end
+
+-- SoftMax, LogSoftMax and SoftMin take the dimension to normalise over
+function nntest.SoftMax_dim()
+   local input = torch.rand(3, 4, 5, 2)
+   for dim = 1, 4 do
+      local e = torch.exp(input)
+      local expected = torch.cdiv(e, e:sum(dim):expandAs(e))
+      local sm = nn.SoftMax(dim)
+      mytester:assertTensorEq(sm:forward(input), expected, 1e-12, 'SoftMax over dimension ' .. dim)
+      mytester:assertTensorEq(nn.LogSoftMax(dim):forward(input), torch.log(expected), 1e-12,
+         'LogSoftMax over dimension ' .. dim)
+      local en = torch.exp(-input)
+      mytester:assertTensorEq(nn.SoftMin(dim):forward(input), torch.cdiv(en, en:sum(dim):expandAs(en)), 1e-12,
+         'SoftMin over dimension ' .. dim)
+      local small = torch.rand(2, 3, 2)
+      if dim <= 3 then
+         mytester:assertlt(jac.testJacobian(nn.SoftMax(dim), small), precision, 'SoftMax jacobian, dim ' .. dim)
+         mytester:assertlt(jac.testJacobian(nn.LogSoftMax(dim), small), precision, 'LogSoftMax jacobian, dim ' .. dim)
+         mytester:assertlt(jac.testJacobian(nn.SoftMin(dim), small), precision, 'SoftMin jacobian, dim ' .. dim)
+      end
+   end
+   -- without a dimension: dimension 1 for 1D and 3D input, dimension 2 otherwise, as before
+   for nd, dim in pairs{[1] = 1, [2] = 2, [3] = 1, [4] = 2} do
+      local sizes = {3, 4, 5, 2}
+      local x = torch.rand(table.unpack(sizes, 1, nd))
+      mytester:assertTensorEq(nn.SoftMax():forward(x), nn.SoftMax(dim):forward(x), 0, 'default dimension, ' .. nd .. 'D')
+      mytester:assertTensorEq(nn.LogSoftMax():forward(x), nn.LogSoftMax(dim):forward(x), 0,
+         'LogSoftMax default dimension, ' .. nd .. 'D')
+   end
+   -- a 5D input now works too
+   local x5 = torch.rand(2, 3, 2, 2, 2)
+   mytester:assertTensorEq(nn.SoftMax():forward(x5):sum(2), torch.ones(2, 1, 2, 2, 2), 1e-12, '5D input')
+   mytester:assertError(function() nn.SoftMax(4):forward(torch.rand(2, 3)) end, 'dimension out of range')
+end
+
+-- ELU with a scale (used for SELU): scale * ELU
+function nntest.ELU_scale()
+   local input = torch.randn(4, 5)
+   local plain = nn.ELU(1.5)
+   local scaled = nn.ELU(1.5)
+   scaled.scale = 2
+   mytester:assertTensorEq(scaled:forward(input), plain:forward(input) * 2, 1e-12, 'scaled output')
+   mytester:assertlt(jac.testJacobian(scaled, input), precision, 'scaled jacobian')
+   local inplace = nn.ELU(1.5, true)
+   inplace.scale = 2
+   local copy = input:clone()
+   mytester:assertTensorEq(inplace:forward(copy), scaled.output, 1e-12, 'in place output')
+   local gradOutput = torch.rand(4, 5)
+   mytester:assertTensorEq(inplace:backward(copy, gradOutput:clone()), scaled:backward(input, gradOutput), 1e-12,
+      'in place gradient')
+end
+
+-- alignCorners = false: the corner pixels of input and output are no longer lined up
+function nntest.UpSampling_alignCorners()
+   local input = torch.Tensor{0, 1}:view(1, 1, 1, 2)
+   local m = nn.SpatialUpSamplingBilinear({oheight = 1, owidth = 4})
+   mytester:assertTensorEq(m:forward(input):view(4), torch.Tensor{0, 1/3, 2/3, 1}, 1e-6, 'aligned corners (default)')
+   m.alignCorners = false
+   mytester:assertTensorEq(m:forward(input):view(4), torch.Tensor{0, 0.25, 0.75, 1}, 1e-6, 'corners not aligned')
+
+   local x = torch.rand(1, 2, 3, 4)
+   do
+      local up = nn.SpatialUpSamplingBilinear(2)
+      up.alignCorners = false
+      mytester:assertlt(jac.testJacobian(up, x), precision, 'jacobian, corners not aligned')
+      local a = nn.UpSampling(2, 'linear')
+      local b = nn.UpSampling(2, 'linear')
+      b.alignCorners = false
+      mytester:assertTensorEq(a:forward(x), nn.SpatialUpSamplingBilinear(2):forward(x), 1e-12, 'UpSampling default')
+      mytester:assertTensorEq(b:forward(x), up:forward(x), 1e-12, 'UpSampling, corners not aligned')
+      mytester:assertgt((a.output - b.output):abs():max(), 1e-3, 'the two settings differ')
+   end
+   local x5 = torch.rand(1, 2, 2, 3, 2)
+   local tri = nn.UpSampling(2, 'linear')
+   tri.alignCorners = false
+   mytester:assertTableEq(tri:forward(x5):size():totable(), {1, 2, 4, 6, 4}, 'trilinear output size')
+   mytester:assertlt(jac.testJacobian(tri, x5), precision, 'trilinear jacobian, corners not aligned')
+end
+
 mytester:add(nntest)
 
 jac = nn.Jacobian

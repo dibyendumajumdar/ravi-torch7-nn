@@ -268,14 +268,17 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("AbsCriterion_updateGradInput",
         cname("AbsCriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name=Tensor},
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("BCECriterion_updateOutput",
         cname("BCECriterion_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -283,15 +286,18 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name="boolean"},
-        {name=Tensor, optional=true},})
+        {name=Tensor, optional=true},
+        {name="boolean", default=true},})
      wrap("BCECriterion_updateGradInput",
         cname("BCECriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
+        {name=Tensor},
         {name="boolean"},
-        {name=Tensor, optional=true},})
+        {name=Tensor, optional=true},
+        {name="boolean", default=true},})
      wrap("ClassNLLCriterion_updateOutput",
         cname("ClassNLLCriterion_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -301,17 +307,20 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name="boolean"},
         {name=Tensor, optional=true},
         {name=Tensor},
-        {name="int64_t"},})
+        {name="int64_t"},
+        {name="boolean", default=true},})
      wrap("ClassNLLCriterion_updateGradInput",
         cname("ClassNLLCriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name="IndexTensor", noreadadd=true},
         {name=Tensor},
+        {name=Tensor},
         {name="boolean"},
         {name=Tensor, optional=true},
         {name=Tensor},
-        {name="int64_t"},})
+        {name="int64_t"},
+        {name="boolean", default=true},})
      wrap("SpatialClassNLLCriterion_updateOutput",
         cname("SpatialClassNLLCriterion_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -320,21 +329,27 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name="boolean"},
         {name=Tensor, optional=true},
-        {name=Tensor},})
+        {name=Tensor},
+        {name="int64_t"},
+        {name="boolean", default=true},})
      wrap("SpatialClassNLLCriterion_updateGradInput",
         cname("SpatialClassNLLCriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name="IndexTensor", noreadadd=true},
         {name=Tensor},
+        {name=Tensor},
         {name="boolean"},
         {name=Tensor, optional=true},
-        {name=Tensor},})
+        {name=Tensor},
+        {name="int64_t"},
+        {name="boolean", default=true},})
      wrap("ELU_updateOutput",
         cname("ELU_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
+        {name=accreal},
         {name=accreal},
         {name="boolean"},})
      wrap("ELU_updateGradInput",
@@ -343,23 +358,25 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name=Tensor},
         {name=accreal},
-        {name="boolean"},})
+        {name=accreal},})
      wrap("DistKLDivCriterion_updateOutput",
         cname("DistKLDivCriterion_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("DistKLDivCriterion_updateGradInput",
         cname("DistKLDivCriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name=Tensor},
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("GatedLinear_updateOutput",
         cname("GatedLinear_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -484,14 +501,16 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         cname("LogSoftMax_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
-        {name=Tensor},})
+        {name=Tensor},
+        {name="int64_t"},})
      wrap("LogSoftMax_updateGradInput",
         cname("LogSoftMax_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name=Tensor},})
+        {name=Tensor},
+        {name="int64_t"},})
      wrap("LookupTable_accGradParameters",
         cname("LookupTable_accGradParameters"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -533,28 +552,34 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("SoftMarginCriterion_updateGradInput",
         cname("SoftMarginCriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name=Tensor},
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("MSECriterion_updateOutput",
         cname("MSECriterion_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("MSECriterion_updateGradInput",
         cname("MSECriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name=Tensor},
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("MultiLabelMarginCriterion_updateOutput",
         cname("MultiLabelMarginCriterion_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -562,7 +587,8 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name="IndexTensor", noreadadd=true},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("MultiLabelMarginCriterion_updateGradInput",
         cname("MultiLabelMarginCriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -570,7 +596,9 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name="IndexTensor", noreadadd=true},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name=Tensor},
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("MultiMarginCriterion_updateOutput",
         cname("MultiMarginCriterion_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -580,32 +608,33 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name="boolean"},
         {name="int"},
         {name=Tensor, optional=true},
-        {name=accreal},})
+        {name=accreal},
+        {name="boolean", default=true},})
      wrap("MultiMarginCriterion_updateGradInput",
         cname("MultiMarginCriterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name="IndexTensor", noreadadd=true},
         {name=Tensor},
+        {name=Tensor},
         {name="boolean"},
         {name="int"},
         {name=Tensor, optional=true},
-        {name=accreal},})
+        {name=accreal},
+        {name="boolean", default=true},})
      wrap("PReLU_updateOutput",
         cname("PReLU_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
-        {name=Tensor},
-        {name="index"},})
+        {name=Tensor},})
      wrap("PReLU_updateGradInput",
         cname("PReLU_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name=Tensor},
-        {name="index"},})
+        {name=Tensor},})
      wrap("PReLU_accGradParameters",
         cname("PReLU_accGradParameters"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -614,9 +643,6 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name=Tensor},
-        {name=Tensor},
-        {name="index"},
         {name=accreal},})
      wrap("Linear_updateOutput",
         cname("Linear_updateOutput"),
@@ -675,7 +701,6 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
      wrap("Sigmoid_updateGradInput",
         cname("Sigmoid_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
-        {name=Tensor, optional=true},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},})
@@ -685,26 +710,31 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("SmoothL1Criterion_updateGradInput",
         cname("SmoothL1Criterion_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="boolean"},})
+        {name=Tensor},
+        {name="boolean"},
+        {name="boolean", default=true},})
      wrap("SoftMax_updateOutput",
         cname("SoftMax_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
-        {name=Tensor},})
+        {name=Tensor},
+        {name="int64_t"},})
      wrap("SoftMax_updateGradInput",
         cname("SoftMax_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name=Tensor},})
+        {name=Tensor},
+        {name="int64_t"},})
      wrap("SoftPlus_updateOutput",
         cname("SoftPlus_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -886,7 +916,6 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
      wrap("Tanh_updateGradInput",
         cname("Tanh_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
-        {name=Tensor, optional=true},
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},})
@@ -1523,7 +1552,8 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name="int"},
-        {name="int"},})
+        {name="int"},
+        {name="boolean", default=true},})
      wrap("SpatialUpSamplingBilinear_updateGradInput",
         cname("SpatialUpSamplingBilinear_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1534,19 +1564,24 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name="int"},
         {name="int"},
         {name="int"},
-        {name="int"},})
+        {name="int"},
+        {name="boolean", default=true},})
      wrap("SpatialGridSamplerBilinear_updateOutput",
         cname("SpatialGridSamplerBilinear_updateOutput"),
         {{name=THNNState, invisible=true, default="NULL"},
         {name=Tensor},
         {name=Tensor},
-        {name=Tensor},})
+        {name=Tensor},
+        {name="int", default=0},})
      wrap("SpatialGridSamplerBilinear_updateGradInput",
         cname("SpatialGridSamplerBilinear_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
-        {name=Tensor},        {name=Tensor},
-        {name=Tensor},        {name=Tensor},
-        {name=Tensor},})
+        {name=Tensor},
+        {name=Tensor},
+        {name=Tensor},
+        {name=Tensor},
+        {name=Tensor},
+        {name="int", default=0},})
      wrap("unfolded_acc",
         cname("unfolded_acc"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1627,9 +1662,16 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor, optional=true},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},})
+        {name=Tensor},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},})
      wrap("VolumetricConvolutionMM_updateGradInput",
         cname("VolumetricConvolutionMM_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1650,9 +1692,16 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor, optional=true},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
+        {name=Tensor},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
         {name=accreal},})
      wrap("VolumetricFractionalMaxPooling_updateOutput",
         cname("VolumetricFractionalMaxPooling_updateOutput"),
@@ -1681,9 +1730,18 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor, optional=true},
         {name=Tensor},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},})
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},})
      wrap("VolumetricFullConvolution_updateGradInput",
         cname("VolumetricFullConvolution_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1693,9 +1751,18 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},})
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},})
      wrap("VolumetricFullConvolution_accGradParameters",
         cname("VolumetricFullConvolution_accGradParameters"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1705,9 +1772,18 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor, optional=true},
         {name=Tensor},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
         {name=accreal},})
      wrap("VolumetricDilatedConvolution_updateOutput",
         cname("VolumetricDilatedConvolution_updateOutput"),
@@ -1757,10 +1833,21 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor, optional=true},
         {name=Tensor},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},})
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},})
      wrap("VolumetricFullDilatedConvolution_updateGradInput",
         cname("VolumetricFullDilatedConvolution_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1770,10 +1857,21 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name=Tensor},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},})
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},})
      wrap("VolumetricFullDilatedConvolution_accGradParameters",
         cname("VolumetricFullDilatedConvolution_accGradParameters"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1783,10 +1881,21 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor, optional=true},
         {name=Tensor},
         {name=Tensor},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
-        {name="int"},        {name="int"},        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
+        {name="int"},
         {name=accreal},})
      wrap("VolumetricMaxPooling_updateOutput",
         cname("VolumetricMaxPooling_updateOutput"),
@@ -1938,7 +2047,8 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name=Tensor},
         {name="int"},
         {name="int"},
-        {name="int"},})
+        {name="int"},
+        {name="boolean", default=true},})
      wrap("VolumetricUpSamplingTrilinear_updateGradInput",
         cname("VolumetricUpSamplingTrilinear_updateGradInput"),
         {{name=THNNState, invisible=true, default="NULL"},
@@ -1951,7 +2061,8 @@ for _,Tensor in ipairs({"FloatTensor", "DoubleTensor"}) do
         {name="int"},
         {name="int"},
         {name="int"},
-        {name="int"},})
+        {name="int"},
+        {name="boolean", default=true},})
 
    end
    interface:register(string.format("torch_%sTHNN__", Tensor))

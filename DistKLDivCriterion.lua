@@ -14,21 +14,24 @@ function DistKLDivCriterion:updateOutput(input, target)
       input,
       target,
       self.output_tensor,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output
 end
 
-function DistKLDivCriterion:updateGradInput(input, target)
+function DistKLDivCriterion:updateGradInput(input, target, gradOutput)
    assert(input:dim() == target:dim() and
       torch.LongTensor(input:size()):eq(torch.LongTensor(target:size())):all(),
       'input and target should have the same size')
    input.THNN.DistKLDivCriterion_updateGradInput(
       input,
       target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
    return self.gradInput
 end

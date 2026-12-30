@@ -21,21 +21,19 @@ function ELU:updateOutput(input)
       input,
       self.output,
       self.alpha,
+      self.scale or 1,
       inplace
    )
    return self.output
 end
 
 function ELU:updateGradInput(input, gradOutput)
-   local inplace = self.inplace or false
-
    input.THNN.ELU_updateGradInput(
-      input,
       gradOutput,
       self.gradInput,
       self.output,
       self.alpha,
-      inplace
+      self.scale or 1
    )
    return self.gradInput
 end

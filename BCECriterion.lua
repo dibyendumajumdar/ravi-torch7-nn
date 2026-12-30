@@ -35,14 +35,15 @@ function BCECriterion:updateOutput(input, target)
       target,
       self.output_tensor,
       self.sizeAverage,
-      THNN.optionalTensor(weights)
+      THNN.optionalTensor(weights),
+      self.reduce ~= false
    )
 
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output
 end
 
-function BCECriterion:updateGradInput(input, target)
+function BCECriterion:updateGradInput(input, target, gradOutput)
    -- - (target - input) / ( input (1 - input) )
    assert( input:nElement() == target:nElement(),
    "input and target size mismatch")
@@ -55,9 +56,11 @@ function BCECriterion:updateGradInput(input, target)
    input.THNN.BCECriterion_updateGradInput(
       input,
       target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
       self.sizeAverage,
-      THNN.optionalTensor(weights)
+      THNN.optionalTensor(weights),
+      self.reduce ~= false
    )
 
    return self.gradInput

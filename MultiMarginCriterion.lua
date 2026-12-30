@@ -34,13 +34,14 @@ function MultiMarginCriterion:updateOutput(input, target)
       self.sizeAverage,
       self.p,
       THNN.optionalTensor(self.weights),
-      self.margin
+      self.margin,
+      self.reduce ~= false
    )
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output
 end
 
-function MultiMarginCriterion:updateGradInput(input, target)
+function MultiMarginCriterion:updateGradInput(input, target, gradOutput)
    if not torch.isTensor(target) then
      self.target_tensor = self.target_tensor or torch.LongTensor(1)
      self.target_tensor[1] = target
@@ -54,11 +55,13 @@ function MultiMarginCriterion:updateGradInput(input, target)
    input.THNN.MultiMarginCriterion_updateGradInput(
       input,
       target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
       self.sizeAverage,
       self.p,
       THNN.optionalTensor(self.weights),
-      self.margin
+      self.margin,
+      self.reduce ~= false
    )
    return self.gradInput
 end

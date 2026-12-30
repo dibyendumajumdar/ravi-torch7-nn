@@ -10,15 +10,18 @@ function SoftMarginCriterion:updateOutput(input, target)
    input.THNN.SoftMarginCriterion_updateOutput(
       input, target,
       self.output_tensor,
-      self.sizeAverage)
-   self.output = self.output_tensor[1]
+      self.sizeAverage,
+      self.reduce ~= false)
+   self.output = self:lossOutput(self.output_tensor)
    return self.output
 end
 
-function SoftMarginCriterion:updateGradInput(input, target)
+function SoftMarginCriterion:updateGradInput(input, target, gradOutput)
    input.THNN.SoftMarginCriterion_updateGradInput(
       input, target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
-      self.sizeAverage)
+      self.sizeAverage,
+      self.reduce ~= false)
    return self.gradInput
 end

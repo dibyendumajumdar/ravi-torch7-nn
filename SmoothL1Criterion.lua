@@ -15,18 +15,21 @@ function SmoothL1Criterion:updateOutput(input, target)
       input,
       target,
       self.output_tensor,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output
 end
 
-function SmoothL1Criterion:updateGradInput(input, target)
+function SmoothL1Criterion:updateGradInput(input, target, gradOutput)
    input.THNN.SmoothL1Criterion_updateGradInput(
       input,
       target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
    return self.gradInput
 end

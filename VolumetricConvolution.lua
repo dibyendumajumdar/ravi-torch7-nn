@@ -77,6 +77,7 @@ function VolumetricConvolution:updateOutput(input)
          self.weight,
          THNN.optionalTensor(self.bias),
          self.finput,
+         self.fgradInput,
          self.kT, self.kW, self.kH,
          self.dT, self.dW, self.dH,
          self.padT, self.padW, self.padH
@@ -135,6 +136,7 @@ function VolumetricConvolution:accGradParameters(input, gradOutput, scale)
          self.gradWeight,
          THNN.optionalTensor(self.gradBias),
          self.finput,
+         self.fgradInput,
          self.kT, self.kW, self.kH,
          self.dT, self.dW, self.dH,
          self.padT, self.padW, self.padH,

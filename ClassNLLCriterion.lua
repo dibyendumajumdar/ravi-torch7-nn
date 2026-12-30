@@ -45,13 +45,14 @@ function ClassNLLCriterion:updateOutput(input, target)
       self.sizeAverage,
       THNN.optionalTensor(self.weights),
       self.total_weight_tensor,
-      self.ignoreIndex
+      self.ignoreIndex,
+      self.reduce ~= false
    )
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output, self.total_weight_tensor[1]
 end
 
-function ClassNLLCriterion:updateGradInput(input, target)
+function ClassNLLCriterion:updateGradInput(input, target, gradOutput)
    if type(target) == 'number' then
       if torch.typename(input):find('torch%.Cuda.*Tensor') then
           self.target = torch.CudaLongTensor and self.target:cudaLong() or self.target:cuda()
@@ -71,11 +72,13 @@ function ClassNLLCriterion:updateGradInput(input, target)
    input.THNN.ClassNLLCriterion_updateGradInput(
       input,
       self.target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
       self.sizeAverage,
       THNN.optionalTensor(self.weights),
       self.total_weight_tensor,
-      self.ignoreIndex
+      self.ignoreIndex,
+      self.reduce ~= false
    )
 
    return self.gradInput

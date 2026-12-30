@@ -83,7 +83,8 @@ function SpatialUpSamplingBilinear:updateOutput(input)
       input,
       self.output,
       self.outputSize[ydim],
-      self.outputSize[xdim]
+      self.outputSize[xdim],
+      self.alignCorners ~= false
    )
    if inputwas3D then
       input = input:squeeze(1)
@@ -116,7 +117,8 @@ function SpatialUpSamplingBilinear:updateGradInput(input, gradOutput)
       input:size(3),
       input:size(4),
       self.outputSize[ydim],
-      self.outputSize[xdim]
+      self.outputSize[xdim],
+      self.alignCorners ~= false
    )
    if inputwas3D then
       input = input:squeeze(1)

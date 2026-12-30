@@ -236,6 +236,10 @@
 #include "generic/SpatialSubSampling.c"
 #include "THGenerateFloatTypes.h"
 
+// used by SpatialUpSamplingBilinear and VolumetricUpSamplingTrilinear, so it must come before them
+#include "generic/linear_upsampling.c"
+#include "THGenerateFloatTypes.h"
+
 #include "generic/SpatialUpSamplingNearest.c"
 #include "THGenerateFloatTypes.h"
 

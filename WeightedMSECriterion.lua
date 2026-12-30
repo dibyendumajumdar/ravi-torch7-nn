@@ -20,13 +20,14 @@ function WeightedMSECriterion:updateOutput(input,target)
       input,
       self.buffer,
       self.output_tensor,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
-   self.output = self.output_tensor[1]
+   self.output = self:lossOutput(self.output_tensor)
    return self.output
 end
 
-function WeightedMSECriterion:updateGradInput(input, target)
+function WeightedMSECriterion:updateGradInput(input, target, gradOutput)
    self.buffer:resizeAs(input):copy(target)
    if input:dim() - 1 == self.weight:dim() then
       for i=1,input:size(1) do
@@ -38,8 +39,10 @@ function WeightedMSECriterion:updateGradInput(input, target)
    input.THNN.MSECriterion_updateGradInput(
       input,
       self.buffer,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
    )
    return self.gradInput
 end

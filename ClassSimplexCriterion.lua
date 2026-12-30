@@ -87,19 +87,22 @@ function ClassSimplexCriterion:updateOutput(input, target)
       input,
       self._target,
       self.output_tensor,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
     )
-    self.output = self.output_tensor[1]
+    self.output = self:lossOutput(self.output_tensor)
     return self.output
 end
 
-function ClassSimplexCriterion:updateGradInput(input, target)
+function ClassSimplexCriterion:updateGradInput(input, target, gradOutput)
     assert(input:nElement() == self._target:nElement())
     input.THNN.MSECriterion_updateGradInput(
       input,
       self._target,
+      self:lossGradOutput(gradOutput),
       self.gradInput,
-      self.sizeAverage
+      self.sizeAverage,
+      self.reduce ~= false
     )
     return self.gradInput
 end
