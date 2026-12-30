@@ -9392,6 +9392,217 @@ function nntest.UpSampling_alignCorners()
    mytester:assertlt(jac.testJacobian(tri, x5), precision, 'trilinear jacobian, corners not aligned')
 end
 
+-- Layers new in PyTorch v0.4.0
+
+function nntest.TemporalPadding()
+   for _, kind in ipairs{'Reflection', 'Replication'} do
+      local temporal, spatial = nn['Temporal' .. kind .. 'Padding'], nn['Spatial' .. kind .. 'Padding']
+      for _, batch in ipairs{false, true} do
+         local planes, width = math.random(1, 3), math.random(5, 9)
+         local padL, padR = math.random(0, 4), math.random(0, 4)
+         local input = batch and torch.rand(2, planes, width) or torch.rand(planes, width)
+         local module = temporal(padL, padR)
+         local output = module:forward(input)
+         -- the same as padding an image one pixel high
+         local image = batch and input:view(2, planes, 1, width) or input:view(planes, 1, width)
+         local expected = spatial(padL, padR, 0, 0):forward(image)
+         mytester:assertTensorEq(output, expected:viewAs(output), 0, kind .. ' padding, batch ' .. tostring(batch))
+         mytester:asserteq(output:size(output:dim()), width + padL + padR, kind .. ' output width')
+         mytester:assertlt(jac.testJacobian(module, input), precision, kind .. ' jacobian')
+      end
+      -- one number pads both sides
+      mytester:asserteq(temporal(2):forward(torch.rand(1, 5)):size(2), 9, kind .. ' default right padding')
+   end
+   mytester:assertTensorEq(nn.TemporalReflectionPadding(2, 1):forward(torch.Tensor{{1, 2, 3, 4}}),
+      torch.Tensor{{3, 2, 1, 2, 3, 4, 3}}, 0, 'reflection values')
+   mytester:assertTensorEq(nn.TemporalReplicationPadding(2, 1):forward(torch.Tensor{{1, 2, 3, 4}}),
+      torch.Tensor{{1, 1, 1, 2, 3, 4, 4}}, 0, 'replication values')
+   mytester:assertError(function() nn.TemporalReflectionPadding(4):forward(torch.rand(1, 4)) end,
+      'reflection padding as large as the input is accepted')
+end
+
+function nntest.TemporalUpSampling()
+   local input = torch.Tensor{{1, 2, 4}, {0, -1, 5}}
+   mytester:assertTensorEq(nn.TemporalUpSamplingNearest(2):forward(input),
+      torch.Tensor{{1, 1, 2, 2, 4, 4}, {0, 0, -1, -1, 5, 5}}, 0, 'nearest values')
+   mytester:assertTensorEq(nn.TemporalUpSamplingLinear({owidth = 5}):forward(input),
+      torch.Tensor{{1, 1.5, 2, 3, 4}, {0, -0.5, -1, 2, 5}}, 1e-6, 'linear values')
+   local notAligned = nn.TemporalUpSamplingLinear(2)
+   notAligned.alignCorners = false
+   mytester:assertTensorEq(notAligned:forward(torch.Tensor{{0, 1}}), torch.Tensor{{0, 0.25, 0.75, 1}}, 1e-6,
+      'linear values, corners not aligned')
+   for _, batch in ipairs{false, true} do
+      local planes, width, scale = math.random(1, 3), math.random(2, 6), math.random(2, 3)
+      local input = batch and torch.rand(2, planes, width) or torch.rand(planes, width)
+      local nearest = nn.TemporalUpSamplingNearest(scale)
+      mytester:asserteq(nearest:forward(input):size(input:dim()), width * scale, 'nearest output width')
+      mytester:asserteq(nearest.output:dim(), input:dim(), 'nearest output dimensions')
+      mytester:assertlt(jac.testJacobian(nearest, input), precision, 'nearest jacobian')
+      for _, align in ipairs{true, false} do
+         local linear = nn.TemporalUpSamplingLinear(scale)
+         linear.alignCorners = align
+         local output = linear:forward(input)
+         mytester:asserteq(output:size(input:dim()), width * scale, 'linear output width')
+         mytester:asserteq(output:dim(), input:dim(), 'linear output dimensions')
+         -- the same as up-sampling an image one pixel high
+         local image = batch and input:view(2, planes, 1, width) or input:view(1, planes, 1, width)
+         local bilinear = nn.SpatialUpSamplingBilinear({oheight = 1, owidth = width * scale})
+         bilinear.alignCorners = align
+         mytester:assertTensorEq(output, bilinear:forward(image):viewAs(output), 1e-12, 'linear against bilinear')
+         mytester:assertlt(jac.testJacobian(linear, input), precision, 'linear jacobian')
+      end
+   end
+end
+
+function nntest.VolumetricAdaptivePooling()
+   for _, kind in ipairs{'Max', 'Average'} do
+      local volumetric, spatial = nn['VolumetricAdaptive' .. kind .. 'Pooling'], nn['SpatialAdaptive' .. kind .. 'Pooling']
+      for _, batch in ipairs{false, true} do
+         local planes = math.random(1, 3)
+         local it, ih, iw = math.random(3, 6), math.random(3, 6), math.random(3, 6)
+         local ot, oh, ow = math.random(1, it), math.random(1, ih), math.random(1, iw)
+         local input = batch and torch.rand(2, planes, it, ih, iw) or torch.rand(planes, it, ih, iw)
+         local module = volumetric(ot, ow, oh)
+         local output = module:forward(input)
+         local n = input:dim()
+         mytester:asserteq(output:size(n - 2), ot, kind .. ' output depth')
+         mytester:asserteq(output:size(n - 1), oh, kind .. ' output height')
+         mytester:asserteq(output:size(n), ow, kind .. ' output width')
+         mytester:assertlt(jac.testJacobian(module, input), precision, kind .. ' jacobian')
+         -- an output of the input size changes nothing
+         mytester:assertTensorEq(volumetric(it, iw, ih):forward(input), input, 1e-12, kind .. ' identity')
+         -- one output element is the max or the mean of each plane
+         local one = volumetric(1, 1, 1):forward(input)
+         local flat = input:contiguous():view(-1, it * ih * iw)
+         local expected = kind == 'Max' and flat:max(2) or flat:mean(2)
+         mytester:assertTensorEq(one:contiguous():view(-1), expected:view(-1), 1e-12, kind .. ' global pooling')
+         -- with a depth of 1 it is the spatial layer
+         local flatInput = batch and torch.rand(2, planes, 1, ih, iw) or torch.rand(planes, 1, ih, iw)
+         local image = batch and flatInput:view(2, planes, ih, iw) or flatInput:view(planes, ih, iw)
+         local a = volumetric(1, ow, oh):forward(flatInput)
+         mytester:assertTensorEq(a, spatial(ow, oh):forward(image):viewAs(a), 1e-12, kind .. ' against spatial')
+      end
+   end
+   local module = nn.VolumetricAdaptiveMaxPooling(2, 2, 2)
+   module:forward(torch.rand(1, 4, 4, 4))
+   module:clearState()
+   mytester:asserteq(module.indices:nElement(), 0, 'clearState empties indices')
+end
+
+function nntest.GridSampler()
+   -- a grid of the pixel centres gives the input back
+   local n, c, h, w = 2, 3, 4, 5
+   local input = torch.rand(n, c, h, w)
+   local grid = torch.Tensor(n, h, w, 2)
+   for y = 1, h do for x = 1, w do
+      grid[{{}, y, x, 1}] = -1 + 2 * (x - 1) / (w - 1)
+      grid[{{}, y, x, 2}] = -1 + 2 * (y - 1) / (h - 1)
+   end end
+   for _, mode in ipairs{'zeros', 'border'} do
+      local module = nn.GridSampler(mode)
+      mytester:assertTensorEq(module:forward({input, grid}), input, 1e-6, 'identity grid, ' .. mode)
+   end
+   -- half way between two pixels: their average
+   local two = torch.Tensor{1, 3}:view(1, 1, 1, 2)
+   local middle = torch.Tensor{0, 0}:view(1, 1, 1, 2)
+   mytester:assertalmosteq(nn.GridSampler():forward({two, middle})[1][1][1][1], 2, 1e-6, 'interpolated value')
+   -- outside the input
+   local outside = torch.Tensor{5, 0}:view(1, 1, 1, 2)
+   mytester:asserteq(nn.GridSampler('zeros'):forward({two, outside})[1][1][1][1], 0, 'zeros outside')
+   mytester:asserteq(nn.GridSampler('border'):forward({two, outside})[1][1][1][1], 3, 'border outside')
+   mytester:assertError(function() nn.GridSampler('wrap') end, 'unknown padding mode')
+
+   -- 5D: identity grid
+   local d = 3
+   local input5 = torch.rand(n, c, d, h, w)
+   local grid5 = torch.Tensor(n, d, h, w, 3)
+   for z = 1, d do for y = 1, h do for x = 1, w do
+      grid5[{{}, z, y, x, 1}] = -1 + 2 * (x - 1) / (w - 1)
+      grid5[{{}, z, y, x, 2}] = -1 + 2 * (y - 1) / (h - 1)
+      grid5[{{}, z, y, x, 3}] = -1 + 2 * (z - 1) / (d - 1)
+   end end end
+   mytester:assertTensorEq(nn.GridSampler():forward({input5, grid5}), input5, 1e-6, '5D identity grid')
+
+   -- gradients against finite differences, for input and grid
+   local function check(input, grid, mode, name)
+      local module = nn.GridSampler(mode)
+      local weights = torch.rand(module:forward({input, grid}):size())
+      local function value() return torch.cmul(module:forward({input, grid}), weights):sum() end
+      value()
+      local grads = module:backward({input, grid}, weights)
+      local gradInput, gradGrid = grads[1]:clone(), grads[2]:clone()
+      local eps = 1e-6
+      for _, pair in ipairs{{input, gradInput, 'input'}, {grid, gradGrid, 'grid'}} do
+         local flat, gflat = pair[1]:view(-1), pair[2]:view(-1)
+         local maxerr = 0
+         for k = 1, 12 do
+            local i = math.random(1, flat:nElement())
+            local orig = flat[i]
+            flat[i] = orig + eps; local up = value()
+            flat[i] = orig - eps; local down = value()
+            flat[i] = orig
+            maxerr = math.max(maxerr, math.abs((up - down) / (2 * eps) - gflat[i]))
+         end
+         mytester:assertlt(maxerr, 1e-4, name .. ': gradient with respect to ' .. pair[3])
+      end
+   end
+   -- grid points inside the input and away from pixel centres, where the function is smooth
+   local function innerGrid(...)
+      return torch.rand(...):mul(0.3):add(0.1)
+   end
+   check(torch.rand(2, 2, 4, 4), innerGrid(2, 3, 3, 2), 'zeros', '4D zeros')
+   check(torch.rand(2, 2, 4, 4), innerGrid(2, 3, 3, 2), 'border', '4D border')
+   check(torch.rand(1, 2, 4, 4, 4), innerGrid(1, 2, 3, 3, 3), 'zeros', '5D zeros')
+   check(torch.rand(1, 2, 4, 4, 4), innerGrid(1, 2, 3, 3, 3), 'border', '5D border')
+end
+
+function nntest.UnfoldFold()
+   local planes, h, w = 2, 6, 7
+   for _, p in ipairs{
+      {kW = 3, kH = 2, dW = 1, dH = 1, padW = 0, padH = 0, dilW = 1, dilH = 1},
+      {kW = 3, kH = 3, dW = 2, dH = 1, padW = 1, padH = 2, dilW = 1, dilH = 1},
+      {kW = 2, kH = 2, dW = 1, dH = 2, padW = 1, padH = 0, dilW = 2, dilH = 2} } do
+      local unfold = nn.Unfold(p.kW, p.kH, p.dW, p.dH, p.padW, p.padH, p.dilW, p.dilH)
+      local fold = nn.Fold(w, h, p.kW, p.kH, p.dW, p.dH, p.padW, p.padH, p.dilW, p.dilH)
+      for _, batch in ipairs{false, true} do
+         local input = batch and torch.rand(2, planes, h, w) or torch.rand(planes, h, w)
+         local cols = unfold:forward(input)
+         local oh = math.floor((h + 2 * p.padH - (p.dilH * (p.kH - 1) + 1)) / p.dH) + 1
+         local ow = math.floor((w + 2 * p.padW - (p.dilW * (p.kW - 1) + 1)) / p.dW) + 1
+         local nd = cols:dim()
+         mytester:asserteq(nd, input:dim() - 1, 'unfold output dimensions')
+         mytester:asserteq(cols:size(nd - 1), planes * p.kH * p.kW, 'unfold block size')
+         mytester:asserteq(cols:size(nd), oh * ow, 'unfold number of blocks')
+
+         -- a convolution is its weight times the unfolded input
+         local nOut = 3
+         local conv = nn.SpatialDilatedConvolution(planes, nOut, p.kW, p.kH, p.dW, p.dH, p.padW, p.padH, p.dilW, p.dilH)
+         local expected = conv:forward(input)
+         local w2 = conv.weight:view(nOut, -1)
+         local one = batch and cols[1] or cols
+         local got = (w2 * one):view(nOut, oh, ow)
+         for k = 1, nOut do got[k]:add(conv.bias[k]) end
+         mytester:assertTensorEq(got, batch and expected[1] or expected, 1e-10, 'unfold against convolution')
+
+         -- fold is the transpose of unfold: <unfold(x), y> = <x, fold(y)>
+         local y = torch.rand(cols:size())
+         local folded = fold:forward(y)
+         mytester:assertTableEq(folded:size():totable(), input:size():totable(), 'fold output size')
+         mytester:assertalmosteq(torch.dot(cols, y), torch.dot(input, folded), 1e-9, 'fold is the transpose of unfold')
+
+         mytester:assertlt(jac.testJacobian(unfold, input), precision, 'unfold jacobian')
+         mytester:assertlt(jac.testJacobian(fold, y), precision, 'fold jacobian')
+      end
+   end
+   -- blocks that do not overlap: fold undoes unfold
+   local input = torch.rand(2, 3, 4, 6)
+   local cols = nn.Unfold(3, 2, 3, 2):forward(input)
+   mytester:assertTensorEq(nn.Fold(6, 4, 3, 2, 3, 2):forward(cols), input, 0, 'fold undoes unfold')
+   -- the order inside a block: plane, then row, then column
+   local small = torch.range(1, 8):view(2, 2, 2)
+   mytester:assertTensorEq(nn.Unfold(2, 2):forward(small):view(-1), torch.range(1, 8), 0, 'order inside a block')
+end
+
 mytester:add(nntest)
 
 jac = nn.Jacobian

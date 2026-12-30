@@ -74,6 +74,9 @@
 #include "generic/ClassNLLCriterion.c"
 #include "THGenerateFloatTypes.h"
 
+#include "generic/Col2Im.c"
+#include "THGenerateFloatTypes.h"
+
 #include "generic/SpatialClassNLLCriterion.c"
 #include "THGenerateFloatTypes.h"
 
@@ -87,6 +90,9 @@
 #include "THGenerateFloatTypes.h"
 
 #include "generic/HardTanh.c"
+#include "THGenerateFloatTypes.h"
+
+#include "generic/Im2Col.c"
 #include "THGenerateFloatTypes.h"
 
 #include "generic/GatedLinearUnit.c"
@@ -167,6 +173,11 @@
 #include "generic/Threshold.c"
 #include "THGenerateFloatTypes.h"
 
+// this file is used in TemporalUpsamplingLinear, SpatialUpsamplingBilinear, and
+// VolumetricUpsamplingTrilinear, and thus needs to be included before those.
+#include "generic/linear_upsampling.c"
+#include "THGenerateFloatTypes.h"
+
 #include "generic/TemporalConvolution.c"
 #include "THGenerateFloatTypes.h"
 
@@ -177,6 +188,12 @@
 #include "THGenerateFloatTypes.h"
 
 #include "generic/TemporalRowConvolution.c"
+#include "THGenerateFloatTypes.h"
+
+#include "generic/TemporalUpSamplingNearest.c"
+#include "THGenerateFloatTypes.h"
+
+#include "generic/TemporalUpSamplingLinear.c"
 #include "THGenerateFloatTypes.h"
 
 #include "generic/FeatureLPPooling.c"
@@ -236,10 +253,6 @@
 #include "generic/SpatialSubSampling.c"
 #include "THGenerateFloatTypes.h"
 
-// used by SpatialUpSamplingBilinear and VolumetricUpSamplingTrilinear, so it must come before them
-#include "generic/linear_upsampling.c"
-#include "THGenerateFloatTypes.h"
-
 #include "generic/SpatialUpSamplingNearest.c"
 #include "THGenerateFloatTypes.h"
 
@@ -267,6 +280,12 @@
 #include "generic/VolumetricDilatedConvolution.c"
 #include "THGenerateFloatTypes.h"
 
+#include "generic/VolumetricAdaptiveMaxPooling.c"
+#include "THGenerateFloatTypes.h"
+
+#include "generic/VolumetricAdaptiveAveragePooling.c"
+#include "THGenerateFloatTypes.h"
+
 #include "generic/VolumetricMaxPooling.c"
 #include "THGenerateFloatTypes.h"
 
@@ -285,6 +304,12 @@
 #include "generic/SpatialReplicationPadding.c"
 #include "THGenerateFloatTypes.h"
 
+#include "generic/TemporalReflectionPadding.c"
+#include "THGenerateFloatTypes.h"
+
+#include "generic/TemporalReplicationPadding.c"
+#include "THGenerateFloatTypes.h"
+
 #include "generic/VolumetricReplicationPadding.c"
 #include "THGenerateFloatTypes.h"
 
@@ -292,4 +317,7 @@
 #include "THGenerateFloatTypes.h"
 
 #include "generic/VolumetricUpSamplingTrilinear.c"
+#include "THGenerateFloatTypes.h"
+
+#include "generic/VolumetricGridSamplerBilinear.c"
 #include "THGenerateFloatTypes.h"
