@@ -4464,6 +4464,26 @@ function nntest.SpatialLPPooling()
    mytester:eq(berr, 0, torch.typename(module) .. ' - i/o backward err ', precision)
 end
 
+function nntest.SpatialLPPoolingZeroWindow()
+   -- a pooling window of zeros must not give a nan gradient (PyTorch v0.4.1)
+   for _, p in ipairs{2, 3, 1.5} do
+      local module = nn.SpatialLPPooling(1, p, 2, 2, 2, 2)
+      local input = torch.rand(1, 4, 4)
+      input:narrow(2, 1, 2):narrow(3, 1, 2):zero()
+      local output = module:forward(input)
+      mytester:asserteq(output[1][1][1], 0, 'SpatialLPPooling of a window of zeros, p = ' .. p)
+      local gradInput = module:backward(input, output:clone():fill(1))
+      mytester:asserteq(gradInput:ne(gradInput):sum(), 0, 'SpatialLPPooling gradient has nan, p = ' .. p)
+      mytester:asserteq(gradInput:narrow(2, 1, 2):narrow(3, 1, 2):abs():sum(), 0,
+         'SpatialLPPooling gradient of a window of zeros, p = ' .. p)
+      mytester:assertgt(gradInput:abs():sum(), 0, 'SpatialLPPooling gradient of the other windows, p = ' .. p)
+   end
+   -- other values of p still pass the gradient check (on positive input)
+   local module = nn.SpatialLPPooling(2, 3, 2, 2, 2, 2)
+   local err = jac.testJacobian(module, torch.rand(2, 4, 4), 0.1, 2)
+   mytester:assertlt(err, precision, 'SpatialLPPooling p = 3 gradient')
+end
+
 function nntest.Sum()
    -- 1D
    local ini = math.random(3,7)
@@ -9554,6 +9574,105 @@ function nntest.GridSampler()
    check(torch.rand(2, 2, 4, 4), innerGrid(2, 3, 3, 2), 'border', '4D border')
    check(torch.rand(1, 2, 4, 4, 4), innerGrid(1, 2, 3, 3, 3), 'zeros', '5D zeros')
    check(torch.rand(1, 2, 4, 4, 4), innerGrid(1, 2, 3, 3, 3), 'border', '5D border')
+end
+
+-- Fixes taken from PyTorch v0.4.1
+function nntest.MaxPoolingNaN()
+   -- a nan in the pooling window is the result of the window, and its position is the index
+   local nan = 0/0
+   local function check(module, input, name)
+      input:view(-1)[1] = nan
+      local output = module:forward(input)
+      local first = output:view(-1)[1]
+      mytester:assert(first ~= first, name .. ' should give nan for a window with a nan')
+      mytester:asserteq(output:ne(output):sum(), 1, name .. ' should give nan for one window only')
+      local gradInput = module:backward(input, output:clone():fill(1))
+      mytester:asserteq(gradInput:view(-1)[1], 1, name .. ' should send the gradient to the nan')
+      mytester:asserteq(gradInput:sum(), output:nElement(), name .. ' gradient sum')
+   end
+   check(nn.SpatialMaxPooling(2, 2, 2, 2), torch.rand(2, 4, 4), 'SpatialMaxPooling')
+   check(nn.SpatialDilatedMaxPooling(2, 2, 1, 1, 0, 0, 2, 2), torch.rand(2, 5, 5), 'SpatialDilatedMaxPooling')
+   check(nn.SpatialAdaptiveMaxPooling(2, 2), torch.rand(2, 4, 4), 'SpatialAdaptiveMaxPooling')
+   check(nn.VolumetricMaxPooling(2, 2, 2, 2, 2, 2), torch.rand(2, 4, 4, 4), 'VolumetricMaxPooling')
+   check(nn.VolumetricAdaptiveMaxPooling(2, 2, 2), torch.rand(2, 4, 4, 4), 'VolumetricAdaptiveMaxPooling')
+   check(nn.TemporalMaxPooling(2, 2), torch.rand(6, 3), 'TemporalMaxPooling')
+   check(nn.TemporalMaxPooling(2, 2), torch.rand(2, 6, 3), 'TemporalMaxPooling batch')
+end
+
+function nntest.HardShrinkHardTanhNaN()
+   local nan = 0/0
+   for _, input in ipairs{torch.Tensor{nan, 2, -2, 0.1}, torch.Tensor{{nan, 2}, {-2, 0.1}}} do
+      local name = input:dim() .. 'D'
+      local m = nn.HardShrink(0.5)
+      local out = m:forward(input):view(-1)
+      mytester:assert(out[1] ~= out[1], 'HardShrink should keep a nan, ' .. name)
+      mytester:assertTensorEq(out:narrow(1, 2, 3), torch.Tensor{2, -2, 0}, 0, 'HardShrink, ' .. name)
+      local gi = m:backward(input, input:clone():fill(3)):view(-1)
+      mytester:assertTensorEq(gi, torch.Tensor{3, 3, 3, 0}, 0, 'HardShrink gradient, ' .. name)
+
+      for _, inplace in ipairs{false, true} do
+         m = nn.HardTanh(-1, 1, inplace)
+         out = m:forward(input:clone()):view(-1)
+         mytester:assert(out[1] ~= out[1], 'HardTanh should keep a nan, ' .. name)
+         mytester:assertTensorEq(out:narrow(1, 2, 3), torch.Tensor{1, -1, 0.1}, 0, 'HardTanh, ' .. name)
+      end
+   end
+end
+
+function nntest.FoldShapeCheck()
+   -- 4x4 output, 2x2 kernel, stride 1: 9 blocks of 2*2*planes values
+   local m = nn.Fold(4, 4, 2, 2)
+   mytester:assertTableEq(m:forward(torch.rand(3, 8, 9)):size():totable(), {3, 2, 4, 4}, 'Fold output size')
+   mytester:assertTableEq(m:forward(torch.rand(8, 9)):size():totable(), {2, 4, 4}, 'Fold output size without batch')
+   -- too few blocks used to read past the end of the input
+   mytester:assertErrorPattern(function() m:forward(torch.rand(3, 8, 4)) end, 'sliding blocks', 'Fold with too few blocks')
+   mytester:assertErrorPattern(function() m:forward(torch.rand(3, 8, 12)) end, 'sliding blocks', 'Fold with too many blocks')
+   mytester:assertErrorPattern(function() m:forward(torch.rand(3, 6, 9)) end, 'divisible', 'Fold with planes not a multiple of the kernel')
+end
+
+function nntest.MSECriterionFloatPrecision()
+   -- the sum is kept in double precision; in single precision it is off by about 1% here
+   local n = 4000000
+   local input = torch.FloatTensor(n):fill(0.1)
+   local target = torch.FloatTensor(n):zero()
+   local crit = nn.MSECriterion():float()
+   local loss = crit:forward(input, target)
+   mytester:assertlt(math.abs(loss - 0.01) / 0.01, 1e-5, 'MSECriterion on a large FloatTensor')
+   crit.sizeAverage = false
+   loss = crit:forward(input, target)
+   mytester:assertlt(math.abs(loss - 0.01 * n) / (0.01 * n), 1e-5, 'MSECriterion sum on a large FloatTensor')
+end
+
+function nntest.UpSamplingLinearPrecision()
+   -- with aligned corners a ramp is upsampled to a ramp; the positions are computed
+   -- in double precision, so a DoubleTensor result is exact to rounding
+   local n, m = 7, 31
+   local ramp = torch.range(1, n)
+   local expected = torch.linspace(1, n, m)
+   local out = nn.SpatialUpSamplingBilinear{oheight = 3, owidth = m}:forward(ramp:view(1, 1, 1, n):expand(1, 1, 3, n))
+   mytester:assertTensorEq(out[1][1][2], expected, 1e-13, 'SpatialUpSamplingBilinear ramp')
+   out = nn.TemporalUpSamplingLinear{owidth = m}:forward(ramp:view(1, 1, n))
+   mytester:assertTensorEq(out:view(-1), expected, 1e-13, 'TemporalUpSamplingLinear ramp')
+   out = nn.UpSampling({odepth = 2, oheight = 2, owidth = m}, "trilinear"):forward(ramp:view(1, 1, 1, 1, n):expand(1, 1, 2, 2, n))
+   mytester:assertTensorEq(out[1][1][2][2], expected, 1e-13, 'UpSampling trilinear ramp')
+
+   -- same size in and out is a plain copy, also for an input that is not contiguous
+   local x = torch.rand(1, 2, 5, 4):transpose(3, 4)
+   out = nn.SpatialUpSamplingBilinear{oheight = 4, owidth = 5}:forward(x)
+   mytester:assertTensorEq(out, x, 0, 'SpatialUpSamplingBilinear to the same size')
+end
+
+-- Fixes taken from PyTorch v1.0.0
+function nntest.KernelLargerThanInput()
+   -- integer division rounds towards zero, so these used to pass the size check
+   -- with an output size of 1 and then read outside the input
+   mytester:assertErrorPattern(function() nn.Unfold(3, 3, 2, 2):forward(torch.rand(1, 2, 2)) end,
+      'larger than the padded input', 'Unfold with a kernel larger than the input')
+   mytester:assertErrorPattern(function() nn.Fold(2, 2, 3, 3, 2, 2):forward(torch.rand(9, 1)) end,
+      'larger than the padded output', 'Fold with a kernel larger than the output')
+   mytester:assertErrorPattern(function() nn.TemporalRowConvolution(4, 3, 2):forward(torch.rand(2, 4)) end,
+      'too small', 'TemporalRowConvolution with a kernel larger than the input')
+   mytester:assertTableEq(nn.Unfold(3, 3, 2, 2):forward(torch.rand(1, 3, 3)):size():totable(), {9, 1}, 'Unfold with a kernel as large as the input')
 end
 
 function nntest.UnfoldFold()

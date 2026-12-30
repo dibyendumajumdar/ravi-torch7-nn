@@ -27,6 +27,13 @@ static inline void THNN_(Im2Col_shapeCheck)(
   int nInputPlane  = THTensor_(size)(input, dim_batch + 1);
   int inputHeight  = THTensor_(size)(input, dim_batch + 2);
   int inputWidth   = THTensor_(size)(input, dim_batch + 3);
+  /* Integer division rounds towards zero, so a kernel larger than the padded input could
+     still give an output size of 1 and a read outside the input. */
+  if (inputHeight + 2 * padH < dH * (kH - 1) + 1 || inputWidth + 2 * padW < dW * (kW - 1) + 1) {
+    THError("Given input size: (%d x %d x %d), padding (%d x %d). "
+            "The kernel (%d x %d) with dilation (%d x %d) is larger than the padded input",
+            nInputPlane, inputHeight, inputWidth, padH, padW, kH, kW, dH, dW);
+  }
   int outputHeight = (inputHeight + 2 * padH - (dH * (kH - 1) + 1)) / sH + 1;
   int outputWidth  = (inputWidth + 2 * padW - (dW * (kW - 1) + 1)) / sW + 1;
   int nOutputPlane = nInputPlane * kW * kH;

@@ -113,7 +113,7 @@ void THNN_(TemporalMaxPooling_updateOutput)(
         for(x = 0; x < kW; x++)
         {
           real val = ip[x*framesize+y];
-          if (val > maxval)
+          if ((val > maxval) || isnan(val))
           {
             maxval = val;
             maxindex = x;
@@ -165,7 +165,7 @@ void THNN_(TemporalMaxPooling_updateOutput)(
           for(x = 0; x < kW; x++)
           {
             real val = ip[x*framesize+y];
-            if (val > maxval)
+            if ((val > maxval) || isnan(val))
             {
               maxval = val;
               maxindex = x;

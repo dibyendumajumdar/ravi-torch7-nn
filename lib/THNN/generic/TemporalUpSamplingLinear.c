@@ -63,11 +63,12 @@ void THNN_(TemporalUpSamplingLinear_updateOutput)(
         pos2 += outputWidth;
       }
     }
+    THTensor_(free)(input);
     return;
   }
-  const float rwidth = THNN_(linear_upsampling_compute_scale)(inputWidth, outputWidth, align_corners);
+  const accreal rwidth = THNN_(linear_upsampling_compute_scale)(inputWidth, outputWidth, align_corners);
   for (int w2 = 0; w2 < outputWidth; ++w2) {
-    const float w1r = THNN_(linear_upsampling_compute_source_index)(rwidth, w2, align_corners);
+    const accreal w1r = THNN_(linear_upsampling_compute_source_index)(rwidth, w2, align_corners);
     const int w1 = w1r;
     const int w1p = (w1 < inputWidth - 1) ? 1 : 0;
     const real w1lambda = w1r - w1;
@@ -118,11 +119,12 @@ void THNN_(TemporalUpSamplingLinear_updateGradInput)(
         pos2 += outputWidth;
       }
     }
+    THTensor_(free)(gradOutput);
     return;
   }
-  const float rwidth = THNN_(linear_upsampling_compute_scale)(inputWidth, outputWidth, align_corners);
+  const accreal rwidth = THNN_(linear_upsampling_compute_scale)(inputWidth, outputWidth, align_corners);
   for (int w2 = 0; w2 < outputWidth; ++w2) {
-    const float w1r = THNN_(linear_upsampling_compute_source_index)(rwidth, w2, align_corners);
+    const accreal w1r = THNN_(linear_upsampling_compute_source_index)(rwidth, w2, align_corners);
     const int w1 = w1r;
     const int w1p = (w1 < inputWidth - 1) ? 1 : 0;
     const real w1lambda = w1r - w1;

@@ -128,16 +128,38 @@ static inline void THNN_(Col2Im_shapeCheck)(
   THNN_ARGCHECK(ndim == 2 || ndim == 3, 2, input,
                 "2D or 3D input tensor expected but got %s");
 
-  int batch_dim = (ndim == 4) ? 0 : -1;
+  int batch_dim = (ndim == 3) ? 0 : -1;
   long nInputPlane  = input->size[batch_dim + 1];
-  long inputLength  = input->size[batch_dim + 2];
 
-  long nOutputPlane = nInputPlane / (kW * kH);
+  if (nInputPlane % (kW * kH) != 0) {
+    THError("Expected size of input's dimension 1 to be divisible by the "
+            "product of kernel_size, but got input.size(1)=%lld and "
+            "kernel_size=(%d, %d).", (long long)nInputPlane, kH, kW);
+  }
+
+  long inputLength  = input->size[batch_dim + 2];
+  /* Integer division rounds towards zero, so check this before computing the number of blocks. */
+  if (outputHeight + 2 * padH < dH * (kH - 1) + 1 || outputWidth + 2 * padW < dW * (kW - 1) + 1) {
+    THError("Given output_size=(%d, %d), padding=(%d, %d): "
+            "the kernel (%d, %d) with dilation (%d, %d) is larger than the padded output",
+            outputHeight, outputWidth, padH, padW, kH, kW, dH, dW);
+  }
+  long nBlocksH = 1 + (outputHeight + 2 * padH - dH * (kH - 1) - 1) / sH;
+  long nBlocksW = 1 + ( outputWidth + 2 * padW - dW * (kW - 1) - 1) / sW;
+
+  if (inputLength != (nBlocksH * nBlocksW)) {
+    THError("Given output_size=(%d, %d), kernel_size=(%d, %d), "
+            "dilation=(%d, %d), padding=(%d, %d), stride=(%d, %d), expected "
+            "size of input's dimension 2 to match the calculated number of "
+            "sliding blocks %lld * %lld = %lld, but got input.size(2)=%lld.",
+            outputHeight, outputWidth, kH, kW, dH, dW, padH, padW, sH, sW,
+            (long long)nBlocksH, (long long)nBlocksW,
+            (long long)(nBlocksH * nBlocksW), (long long)inputLength);
+  }
 
   if (outputWidth < 1 || outputHeight < 1) {
-    THError("Given input size: (%lld x %lld). "
-            "Calculated output size: (%lld x %d x %d). Output size is too small",
-            (long long)nInputPlane, (long long)inputLength, (long long)nOutputPlane, outputHeight, outputWidth);
+    THError("Expected output spatial size to be positive, but got: "
+            "output_size=(%d, %d).", outputHeight, outputWidth);
   }
 }
 

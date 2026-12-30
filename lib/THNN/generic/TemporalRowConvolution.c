@@ -42,10 +42,12 @@ static inline void THNN_(TemporalRowConvolution_shapeCheck)(
 	int64_t nInputFrame = input->size[dimS];
 	int64_t nOutputFrame = (nInputFrame + 2 * padW - kW) / dW + 1;
 
-	if (nOutputFrame < 1) {
-		THError("Given input size: (%d x %d). "
-		        "Calculated output size: (%d x %d). Output size is too small",
-		        inputFrameSize, nInputFrame, inputFrameSize, nOutputFrame);
+	/* Integer division rounds towards zero, so a kernel larger than the padded input has to
+	   be checked for explicitly. */
+	if (nOutputFrame < 1 || nInputFrame + 2 * padW < kW) {
+		THError("Given input size: (%lld x %lld). "
+		        "Calculated output size: (%lld x %lld). Output size is too small",
+		        (long long)inputFrameSize, (long long)nInputFrame, (long long)inputFrameSize, (long long)nOutputFrame);
 	}
 
 	THNN_CHECK_DIM_SIZE(input, ndim, dimF, inputFrameSize);

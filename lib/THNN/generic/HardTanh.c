@@ -33,10 +33,10 @@ void THNN_(HardTanh_updateOutput)(
       TH_TENSOR_APPLY2(real, output, real, input,
         if (*input_data < min_val)
           *output_data = min_val;
-        else if (*input_data <= max_val)
-          *output_data = *input_data;
-        else
+        else if (*input_data > max_val)
           *output_data = max_val;
+        else
+          *output_data = *input_data; /* a NaN passes through here */
       );
     }
   }
@@ -62,10 +62,10 @@ void THNN_(HardTanh_updateOutput)(
       {
         if (ptr_input[i] < min_val)
           ptr_output[i] = min_val;
-        else if (ptr_input[i] <= max_val)
-          ptr_output[i] = ptr_input[i];
-        else
+        else if (ptr_input[i] > max_val)
           ptr_output[i] = max_val;
+        else
+          ptr_output[i] = ptr_input[i]; /* a NaN passes through here */
       }
   }
 }

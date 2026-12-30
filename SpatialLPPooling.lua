@@ -21,7 +21,12 @@ function SpatialLPPooling:__init(nInputPlane, pnorm, kW, kH, dW, dH)
    if pnorm == 2 then
       self:add(nn.Sqrt())
    else
-      self:add(nn.Power(1/pnorm))
+      -- A window of zeros (common after a ReLU) has an infinite derivative here, which
+      -- the first module then multiplies by zero: the gradient was nan. As in PyTorch
+      -- v0.4.1 the gradient of such a window is 0.
+      local root = nn.Power(1/pnorm)
+      root.zeroGradAtZero = true
+      self:add(root)
    end
 end
 
