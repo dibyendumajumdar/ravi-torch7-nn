@@ -41,7 +41,15 @@ function AddConstant:updateGradInput(input, gradOutput)
    if self.inplace then
       self.gradInput:set(gradOutput)
       -- restore previous input value
-      input:add(-self.constant_scalar)
+      local constant = self.constant_scalar
+      if torch.isTensor(constant) then
+         if input:nDimension() == 2 then
+            constant = constant:view(1, -1):expandAs(input)
+         end
+         input:add(-1, constant)
+      else
+         input:add(-constant)
+      end
    else
       self.gradInput:resizeAs(gradOutput)
       self.gradInput:copy(gradOutput)

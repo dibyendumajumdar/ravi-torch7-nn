@@ -39,7 +39,7 @@ function WeightedEuclidean:updateOutput(input)
    self._input = self._input or input.new()
    self._weight = self._weight or self.weight.new()
    self._expand = self._expand or self.output.new()
-   self._expand2 = self._expand or self.output.new()
+   self._expand2 = self._expand2 or self.output.new()
    self._expand3 = self._expand3 or self.output.new()
    self._repeat = self._repeat or self.output.new()
    self._repeat2 = self._repeat2 or self.output.new()
@@ -180,7 +180,7 @@ function WeightedEuclidean:accGradParameters(input, gradOutput, scale)
          self._repeat2:cmul(self._repeat, self._expand4)
       end
       
-      self.gradDiagCov:add(self._repeat2)
+      self.gradDiagCov:add(scale, self._repeat2)
    elseif input:dim() == 2 then
       self._sum = self._sum or input.new()
       self._sum:sum(self._repeat2, 1)

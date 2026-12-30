@@ -122,9 +122,9 @@ function Cosine:accGradParameters(input, gradOutput, scale)
       self._gradOutput:cdiv(weightNorm)
       self._gradOutput:cmul(self.output)
       self._weight = self._weight or self.weight.new()
-      self._weight:resizeAs(self._weight):copy(self.weight)
+      self._weight:resizeAs(self.weight):copy(self.weight)
       self._weight:cmul(self._gradOutput:view(outputSize, 1):expandAs(self.weight))
-      self.gradWeight:add(-1, self._weight)
+      self.gradWeight:add(-scale, self._weight)
    elseif input:dim() == 2 then
       self._weight = self._weight or self.weight.new()
       self._weight:resizeAs(self.weight):copy(self.weight)
@@ -143,7 +143,7 @@ function Cosine:accGradParameters(input, gradOutput, scale)
       self._weight:addmm(-1, self._weight, 1, gradOutput:t(), input_)
       
       self._weight:cdiv(self._weightNorm:expandAs(self._weight))
-      self.gradWeight:add(self._weight)
+      self.gradWeight:add(scale, self._weight)
    else
       error"1D or 2D input expected"
    end

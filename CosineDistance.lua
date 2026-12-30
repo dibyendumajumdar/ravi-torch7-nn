@@ -91,7 +91,7 @@ function CosineDistance:updateGradInput(input, gradOutput)
    gw2:addcmul(-1,self.buffer:expandAs(v1),v2)
    gw2:cmul(self.w:expandAs(v1))
 
-   local go = gradOutput:view(-1,1):expandAs(v1)
+   local go = gradOutput:contiguous():view(-1,1):expandAs(v1)
    gw1:cmul(go)
    gw2:cmul(go)
 

@@ -87,7 +87,7 @@ end
 
 function View:updateGradInput(input, gradOutput)
    self.gradInput = self.gradInput or gradOutput.new()
-   self.gradInput:view(gradOutput, input:size())
+   self.gradInput:view(gradOutput:contiguous(), input:size())
    return self.gradInput
 end
 

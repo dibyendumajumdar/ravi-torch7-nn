@@ -94,7 +94,7 @@ function DepthConcat:backward(input, gradOutput, scale)
    for i,module in ipairs(self.modules) do
       local currentOutput = module.output
       local gradOutputWindow = self:windowNarrow(gradOutput, currentOutput, offset)
-      local currentGradInput = self:rethrowErrors(module, i, 'backward', input, gradOutputWindow)
+      local currentGradInput = self:rethrowErrors(module, i, 'backward', input, gradOutputWindow, scale)
       if i==1 then
          self.gradInput:copy(currentGradInput)
       else

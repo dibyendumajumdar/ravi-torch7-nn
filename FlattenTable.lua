@@ -81,7 +81,7 @@ end
 
 function FlattenTable:updateGradInput(input, gradOutput)
   assert(torch.type(input) == 'table', 'input must be a table')
-  assert(torch.type(input) == 'table', 'gradOutput must be a table')
+  assert(torch.type(gradOutput) == 'table', 'gradOutput must be a table')
   -- If the input changes between the updateOutput and updateGradInput call,
   -- then we may have to rebuild the input_map!  However, let's assume that
   -- the input_map is valid and that forward has already been called.

@@ -3,7 +3,7 @@ local LeakyReLU, parent = torch.class('nn.LeakyReLU','nn.Module')
 function LeakyReLU:__init(negval,ip)
    parent.__init(self)
    if type(negval) == 'boolean' then
-      local ip = negval
+      ip = negval
       self.negval = 1/100
    else
       self.negval = negval or (1/100)

@@ -42,7 +42,7 @@ function DotProduct:updateGradInput(input, gradOutput)
    gw1:resizeAs(v1):copy(v2)
    gw2:resizeAs(v2):copy(v1)
 
-   local go = gradOutput:view(-1,1):expandAs(v1)
+   local go = gradOutput:contiguous():view(-1,1):expandAs(v1)
    gw1:cmul(go)
    gw2:cmul(go)
 

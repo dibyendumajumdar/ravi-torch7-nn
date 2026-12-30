@@ -9603,6 +9603,169 @@ function nntest.UnfoldFold()
    mytester:assertTensorEq(nn.Unfold(2, 2):forward(small):view(-1), torch.range(1, 8), 0, 'order inside a block')
 end
 
+-- Fixes found by reading PyTorch's torch/legacy/nn against the Lua modules
+
+function nntest.NonContiguousGradOutput()
+   -- a tensor of the given size whose elements are not next to each other in memory
+   local function scattered(...)
+      local sizes = {...}
+      sizes[#sizes + 1] = 2
+      return torch.rand(table.unpack(sizes)):select(#sizes, 1)
+   end
+   local function check(module, input, gradOutput, name)
+      module:forward(input)
+      local expected = module:backward(input, gradOutput:clone())
+      if torch.type(expected) == 'table' then
+         expected = {expected[1]:clone(), expected[2]:clone()}
+      else
+         expected = expected:clone()
+      end
+      module:zeroGradParameters()
+      local ok, got = pcall(function() return module:backward(input, gradOutput) end)
+      mytester:assert(ok, name .. ': ' .. tostring(got))
+      if ok then
+         if torch.type(expected) == 'table' then
+            mytester:assertTensorEq(got[1], expected[1], 0, name .. ' gradInput 1')
+            mytester:assertTensorEq(got[2], expected[2], 0, name .. ' gradInput 2')
+         else
+            mytester:assertTensorEq(got, expected, 0, name .. ' gradInput')
+         end
+      end
+   end
+   check(nn.View(6), torch.rand(2, 3), scattered(6), 'View')
+   check(nn.Squeeze(), torch.rand(2, 1, 3), scattered(2, 3), 'Squeeze')
+   check(nn.Unsqueeze(2), torch.rand(2, 3), scattered(2, 1, 3), 'Unsqueeze')
+   check(nn.DotProduct(), {torch.rand(4, 3), torch.rand(4, 3)}, scattered(4), 'DotProduct')
+   check(nn.CosineDistance(), {torch.rand(4, 3), torch.rand(4, 3)}, scattered(4), 'CosineDistance')
+   check(nn.MV(), {torch.rand(4, 2, 3), torch.rand(4, 3)}, scattered(4, 2), 'MV')
+   check(nn.MV(true), {torch.rand(4, 2, 3), torch.rand(4, 2)}, scattered(4, 3), 'MV transposed')
+   check(nn.Add(3), torch.rand(4, 3), scattered(4, 3), 'Add')
+   check(nn.MixtureTable(), {torch.rand(4, 3), torch.rand(4, 3, 5)}, scattered(4, 5), 'MixtureTable')
+end
+
+function nntest.LegacyFixes()
+   -- LeakyReLU(true) is in place
+   mytester:asserteq(nn.LeakyReLU(true).inplace, true, 'LeakyReLU(true) is in place')
+   mytester:asserteq(nn.LeakyReLU(0.2, true).inplace, true, 'LeakyReLU(negval, true) is in place')
+   mytester:asserteq(nn.LeakyReLU(0.2).inplace, false, 'LeakyReLU(negval) is not in place')
+
+   -- type() without argument gives the type and leaves the module alone
+   for name, module in pairs{LookupTable = nn.LookupTable(3, 2), Normalize = nn.Normalize(math.huge),
+                             NarrowTable = nn.NarrowTable(1, 1)} do
+      mytester:asserteq(module:type(), 'torch.DoubleTensor', name .. ':type()')
+   end
+   local normalize = nn.Normalize(math.huge)
+   local input = torch.rand(2, 3)
+   normalize:forward(input)
+   normalize:type()
+   mytester:assert(pcall(function() normalize:backward(input, torch.rand(2, 3)) end),
+      'Normalize: type() between forward and backward')
+
+   -- PairwiseDistance: the gradient is only right for whole numbers
+   mytester:assertError(function() nn.PairwiseDistance(1.5) end, 'PairwiseDistance(1.5) is accepted')
+
+   -- SpatialFullConvolution and VolumetricFullConvolution: a tensor input after a table input
+   local full = nn.SpatialFullConvolution(2, 3, 3, 3, 2, 2)
+   local x = torch.rand(1, 2, 4, 4)
+   local out = full:forward({x, torch.rand(1, 3, 10, 10)})
+   full:backward({x, torch.rand(1, 3, 10, 10)}, torch.rand(out:size()))
+   out = full:forward(x)
+   local ok, gi = pcall(function() return full:backward(x, torch.rand(out:size())) end)
+   mytester:assert(ok and torch.isTensor(gi), 'SpatialFullConvolution: tensor input after table input')
+   local vfull = nn.VolumetricFullConvolution(2, 3, 3, 3, 3, 2, 2, 2)
+   local vx = torch.rand(1, 2, 3, 3, 3)
+   out = vfull:forward({vx, torch.rand(1, 3, 8, 8, 8)})
+   vfull:backward({vx, torch.rand(1, 3, 8, 8, 8)}, torch.rand(out:size()))
+   out = vfull:forward(vx)
+   ok, gi = pcall(function() return vfull:backward(vx, torch.rand(out:size())) end)
+   mytester:assert(ok and torch.isTensor(gi), 'VolumetricFullConvolution: tensor input after table input')
+
+   -- SpatialCrossMapLRN with an even size: the window is channels c-1 .. c+2 for size 4
+   local lrn = nn.SpatialCrossMapLRN(4, 1e-2, 0.75, 1)
+   mytester:assertlt(jac.testJacobian(lrn, torch.rand(2, 6, 3, 3)), precision, 'SpatialCrossMapLRN, even size')
+   local lx = torch.rand(1, 6, 1, 1)
+   local window = lx[1][2][1][1] ^ 2 + lx[1][3][1][1] ^ 2 + lx[1][4][1][1] ^ 2 + lx[1][5][1][1] ^ 2
+   mytester:assertalmosteq(lrn:forward(lx)[1][3][1][1], lx[1][3][1][1] * (1 + 1e-2 / 4 * window) ^ -0.75, 1e-12,
+      'SpatialCrossMapLRN, even size value')
+   mytester:assertlt(jac.testJacobian(nn.SpatialCrossMapLRN(5, 1e-2, 0.75, 1), torch.rand(2, 6, 3, 3)), precision,
+      'SpatialCrossMapLRN, odd size')
+
+   -- AddConstant in place with a tensor constant: backward restores the input
+   local constant = torch.Tensor{1, 2, 3}
+   local add = nn.AddConstant(constant, true)
+   local original = torch.rand(4, 3)
+   local work = original:clone()
+   add:forward(work)
+   mytester:assertTensorEq(work, original + constant:view(1, 3):expand(4, 3), 1e-12, 'AddConstant in place output')
+   add:backward(work, torch.rand(4, 3))
+   mytester:assertTensorEq(work, original, 1e-12, 'AddConstant in place restores a 2D input')
+
+   -- Dropout with stochastic inference: the gradient uses the same mask as the output
+   local dropout = nn.Dropout(0.5, false, false, true)
+   dropout:evaluate()
+   local ones = torch.ones(1000)
+   local kept = dropout:forward(ones):clone()
+   mytester:assertTensorEq(dropout:backward(ones, ones), kept, 0, 'Dropout stochastic inference gradient')
+
+   -- accGradParameters honours scale
+   local function scaleCheck(name, make, input, gradOutput, field)
+      local a, b = make(), nil
+      b = a:clone()
+      a:forward(input); a:zeroGradParameters(); a:updateGradInput(input, gradOutput)
+      a:accGradParameters(input, gradOutput, 1)
+      b:forward(input); b:zeroGradParameters(); b:updateGradInput(input, gradOutput)
+      b:accGradParameters(input, gradOutput, 2.5)
+      mytester:assertTensorEq(b[field], a[field] * 2.5, 1e-10, name .. ': ' .. field .. ' scaled')
+   end
+   scaleCheck('Bilinear', function() return nn.Bilinear(3, 4, 2) end, {torch.rand(5, 3), torch.rand(5, 4)}, torch.rand(5, 2), 'gradWeight')
+   scaleCheck('Cosine 1D', function() return nn.Cosine(3, 2) end, torch.rand(3), torch.rand(2), 'gradWeight')
+   scaleCheck('Cosine 2D', function() return nn.Cosine(3, 2) end, torch.rand(4, 3), torch.rand(4, 2), 'gradWeight')
+   scaleCheck('WeightedEuclidean 1D', function() return nn.WeightedEuclidean(3, 2) end, torch.rand(3), torch.rand(2), 'gradDiagCov')
+   scaleCheck('WeightedEuclidean 2D', function() return nn.WeightedEuclidean(3, 2) end, torch.rand(4, 3), torch.rand(4, 2), 'gradDiagCov')
+   -- Cosine with a 1D input: accGradParameters without updateGradInput before it
+   local cosine = nn.Cosine(3, 2)
+   cosine:forward(torch.rand(3))
+   mytester:assert(pcall(function() cosine:accGradParameters(torch.rand(3), torch.rand(2), 1) end),
+      'Cosine: accGradParameters on a new module')
+
+   -- DepthConcat:backward passes scale on
+   local function depth()
+      torch.manualSeed(7)
+      return nn.DepthConcat(2):add(nn.SpatialConvolution(2, 2, 1, 1)):add(nn.SpatialConvolution(2, 3, 3, 3))
+   end
+   local dx = torch.rand(1, 2, 5, 5)
+   local one, two = depth(), depth()
+   local go = torch.rand(one:forward(dx):size())
+   one:zeroGradParameters(); one:backward(dx, go, 1)
+   two:forward(dx); two:zeroGradParameters(); two:backward(dx, go, 3)
+   local _, g1 = one:getParameters()
+   local _, g2 = two:getParameters()
+   mytester:assertTensorEq(g2, g1 * 3, 1e-10, 'DepthConcat: backward passes scale on')
+end
+
+function nntest.VolumetricAveragePooling_padding()
+   local input = torch.rand(2, 2, 5, 6, 7)
+   local padT, padW, padH = 1, 2, 1
+   local padded = torch.zeros(2, 2, 5 + 2 * padT, 6 + 2 * padH, 7 + 2 * padW)
+   padded[{{}, {}, {1 + padT, 5 + padT}, {1 + padH, 6 + padH}, {1 + padW, 7 + padW}}]:copy(input)
+   local module = nn.VolumetricAveragePooling(3, 4, 3, 2, 2, 2, padT, padW, padH)
+   local plain = nn.VolumetricAveragePooling(3, 4, 3, 2, 2, 2)
+   -- padding counts as zeros
+   mytester:assertTensorEq(module:forward(input), plain:forward(padded), 1e-12, 'padding counts as zeros')
+   mytester:assertlt(jac.testJacobian(module, input), precision, 'jacobian with padding')
+   -- without the padding in the count, a constant input stays constant
+   module:setCountExcludePad()
+   local ones = torch.ones(1, 1, 5, 6, 7)
+   mytester:assertTensorEq(module:forward(ones), torch.ones(module.output:size()), 1e-12, 'padding left out of the count')
+   mytester:assertlt(jac.testJacobian(module, input), precision, 'jacobian, padding left out of the count')
+   -- ceil mode gives one more output where the windows do not fit
+   local floor = nn.VolumetricAveragePooling(2, 2, 2):forward(torch.rand(1, 5, 5, 5))
+   local ceil = nn.VolumetricAveragePooling(2, 2, 2):ceil():forward(torch.rand(1, 5, 5, 5))
+   mytester:asserteq(floor:size(2), 2, 'floor mode size')
+   mytester:asserteq(ceil:size(2), 3, 'ceil mode size')
+   mytester:assert(tostring(module):find('1,2,1', 1, true) ~= nil, 'tostring shows the padding')
+end
+
 mytester:add(nntest)
 
 jac = nn.Jacobian

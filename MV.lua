@@ -51,6 +51,7 @@ function MV:updateGradInput(input, gradOutput)
   self.gradInput[2]:resizeAs(v)
 
   assert(gradOutput:nDimension() == 1 or gradOutput:nDimension() == 2, 'arguments must be a 1D or 2D Tensor')
+  gradOutput = gradOutput:contiguous()
 
   if gradOutput:nDimension() == 2 then
     assert(M:nDimension() == 3, 'matrix must must be 3D (batched)')

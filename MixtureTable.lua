@@ -118,7 +118,7 @@ function MixtureTable:updateGradInput(input, gradOutput)
       gaterGradInput:resizeAs(gaterInput)
       
       -- gater updateGradInput
-      self._expertView:view(gradOutput, self.size2)
+      self._expertView:view(gradOutput:contiguous(), self.size2)
       local gradOutput = self._expertView:expandAs(expertInputs)
       self._expert:cmul(gradOutput, expertInputs)
       local expert = self._expert:transpose(self.dim, self.dimG)

@@ -137,7 +137,7 @@ function Bilinear:accGradParameters(input, gradOutput, scale)
       torch.cmul(
          self.buff1, input[1], gradOutput:narrow(2, k, 1):expandAs(input[1])
       )
-      self.gradWeight[k]:addmm(self.buff1:t(), input[2])
+      self.gradWeight[k]:addmm(scale, self.buff1:t(), input[2])
    end
    if self.bias then self.gradBias:add(scale, gradOutput:sum(1)) end
 end

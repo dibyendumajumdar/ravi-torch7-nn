@@ -41,7 +41,7 @@ function Dropout:updateGradInput(input, gradOutput)
    else
       self.gradInput:resizeAs(gradOutput):copy(gradOutput)
    end
-   if self.train then
+   if self.train or self.stochastic_inference then
       if self.p > 0 then
          self.gradInput:cmul(self.noise) -- simply mask the gradients with the noise vector
       end

@@ -44,7 +44,12 @@ function SpatialCrossMapLRN:updateOutput(input)
      local inputSquare = self.output
      inputSquare:pow(input, 2)
 
-     local prePad = (self.size - 1)/2 + 1
+     -- The window of channel c is the channels c - before .. c + after, self.size channels in all.
+     -- For an even size it has one more channel after c than before it, as in Caffe and in the
+     -- CUDA implementation.
+     local before = math.floor((self.size - 1) / 2)
+     local after = self.size - 1 - before
+     local prePad = after + 1
      local prePadCrop = prePad > channels and channels or prePad
 
      local scaleFirst = self.scale:select(2,1)
@@ -64,8 +69,8 @@ function SpatialCrossMapLRN:updateOutput(input)
 	 local squareNext   = inputSquare:select(2, c + prePad - 1)
 	 scaleCurrent:add(1, squareNext)
        end
-       if c > prePad  then
-	 local squarePrevious = inputSquare:select(2, c - prePad )
+       if c > before + 1 then
+	 local squarePrevious = inputSquare:select(2, c - before - 1)
 	 scaleCurrent:add(-1, squarePrevious)
        end
      end
@@ -119,7 +124,7 @@ function SpatialCrossMapLRN:updateGradInput(input, gradOutput)
      self.accumRatio:resize(inputHeight,inputWidth)
 
      local cacheRatioValue = 2*self.alpha*self.beta/self.size
-     local inversePrePad = self.size - (self.size - 1) / 2
+     local inversePrePad = self.size - math.floor((self.size - 1) / 2)
 
      self.gradInput:resizeAs(input)
      self.gradInput:pow(self.scale,-self.beta):cmul(gradOutput)

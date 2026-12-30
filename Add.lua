@@ -59,7 +59,7 @@ function Add:accGradParameters(input, gradOutput, scale)
       if input:isSameSizeAs(self.bias) then
          self.gradBias:add(scale, gradOutput)
       else
-         local gradOutput = gradOutput:view(input:size(1), -1)
+         local gradOutput = gradOutput:contiguous():view(input:size(1), -1)
          self.gradBias:view(-1):addmv(scale, gradOutput:t(), self._ones)
       end
    end

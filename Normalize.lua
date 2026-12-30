@@ -131,6 +131,9 @@ function Normalize:__tostring__()
 end
 
 function Normalize:type(type, tensorCache)
+    if not type then
+        return parent.type(self)
+    end
     self._indices = nil
     parent.type(self, type, tensorCache)
     return self

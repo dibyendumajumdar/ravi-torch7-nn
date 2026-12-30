@@ -138,6 +138,9 @@ function LookupTable:renorm(input)
 end
 
 function LookupTable:type(type, tensorCache)
+   if not type then
+      return parent.type(self)
+   end
    parent.type(self, type, tensorCache)
 
    if type and type:find('torch%.Cuda.*Tensor') then

@@ -27,7 +27,7 @@ function Unsqueeze:updateGradInput(input, gradOutput)
    _assertTensor(gradOutput)
    assert(input:nElement() == gradOutput:nElement())
 
-   self.gradInput:view(gradOutput, input:size())
+   self.gradInput:view(gradOutput:contiguous(), input:size())
    return self.gradInput
 end
 

@@ -7,6 +7,7 @@ function PairwiseDistance:__init(p)
    self.gradInput = {}
    self.diff = torch.Tensor()
    self.norm = p or 2 -- Default using Euclidean distance
+   assert(self.norm % 1 == 0, 'the norm must be a whole number')
 end 
   
 function PairwiseDistance:updateOutput(input)

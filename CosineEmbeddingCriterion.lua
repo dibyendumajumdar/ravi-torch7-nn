@@ -14,7 +14,7 @@ function CosineEmbeddingCriterion:updateOutput(input,y)
 
    -- keep backward compatibility
    if type(y) == 'number' then
-     self._y = self._y or input1.new(1)
+     self._y = self._y or input[1].new(1)
      self._y[1] = y
      y = self._y
    end
@@ -81,7 +81,7 @@ function CosineEmbeddingCriterion:updateGradInput(input, y)
 
    -- keep backward compatibility
    if type(y) == 'number' then
-     self._y = self._y or input1.new(1)
+     self._y = self._y or input[1].new(1)
      self._y[1] = y
      y = self._y
    end

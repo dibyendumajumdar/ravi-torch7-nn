@@ -1044,6 +1044,8 @@ y_f =  -------------------------------------------------
 where `x_f` is the input at spatial locations `h,w` (not shown for simplicity) and feature map `f`,
 `l1` corresponds to `max(0,f-ceil(size/2))` and `l2` to `min(F, f-ceil(size/2) + size)`. Here, `F`
 is the number of feature maps.
+For an odd `size` the window is centred on `f`. For an even `size` it has one more feature map
+after `f` than before it: `size = 4` uses the maps `f-1` to `f+2`.
 More information can be found [here](https://code.google.com/p/cuda-convnet2/wiki/LayerParams#Local_response_normalization_layer_%28across_maps%29).
 
 <a name="nn.SpatialBatchNormalization"></a>
@@ -1356,12 +1358,18 @@ ratios are numbers between (0, 1) exclusive
 ### VolumetricAveragePooling ###
 
 ```lua
-module = nn.VolumetricAveragePooling(kT, kW, kH [, dT, dW, dH])
+module = nn.VolumetricAveragePooling(kT, kW, kH [, dT, dW, dH, padT, padW, padH])
 ```
 
 Applies 3D average-pooling operation in `kTxkWxkH` regions by step size
 `dTxdWxdH` steps. The number of output features is equal to the number of
 input planes / dT.
+
+`padT`, `padW` and `padH` (default 0) pad the input with zeros on both sides of each dimension;
+each must be at most half the kernel size.
+As with [SpatialAveragePooling](#nn.SpatialAveragePooling), `:ceil()` and `:floor()` choose how the
+output size is rounded (floor by default), and `:setCountExcludePad()` and `:setCountIncludePad()`
+choose whether the padding counts in the average (it does by default).
 
 <a name="nn.VolumetricAdaptiveMaxPooling"></a>
 ### VolumetricAdaptiveMaxPooling ###

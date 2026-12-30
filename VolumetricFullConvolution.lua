@@ -139,10 +139,10 @@ function VolumetricFullConvolution:updateGradInput(input, gradOutput)
       adjT = calculateAdj(tT, self.kT, self.padT, self.dT)
       adjW = calculateAdj(tW, self.kW, self.padW, self.dW)
       adjH = calculateAdj(tH, self.kH, self.padH, self.dH)
-      -- Momentarily extract the gradInput tensor
-      if torch.type(self.gradInput) == 'table' then
-        self.gradInput = self.gradInput[1]
-      end
+    end
+    -- Momentarily extract the gradInput tensor: it is a table after a call with a table input
+    if torch.type(self.gradInput) == 'table' then
+      self.gradInput = self.gradInput[1] or inputTensor.new()
     end
 
    inputTensor.THNN.VolumetricFullConvolution_updateGradInput(

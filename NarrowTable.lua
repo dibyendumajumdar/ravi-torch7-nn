@@ -35,6 +35,9 @@ function NarrowTable:updateGradInput(input, gradOutput)
 end 
 
 function NarrowTable:type(type, tensorCache)
+   if not type then
+      return parent.type(self)
+   end
    self.output = {}
    self.gradInput = {}
    return parent.type(self, type, tensorCache)
