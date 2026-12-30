@@ -46,10 +46,11 @@ function BCEWithLogitsCriterion:updateOutput(input, target)
    target = target:viewAs(input)
    self.output_tensor = self.output_tensor or input.new()
    local loss = self.output_tensor
-   -- log(1 + exp(-|x|)) + max(x, 0) - x * t
+   -- Combine the linear terms first so cancellation cannot erase the small log1p term.
+   local linear = torch.cmax(input, 0)
+   linear:addcmul(-1, input, target)
    loss:resizeAs(input):copy(input):abs():mul(-1):exp():log1p()
-   loss:add(torch.cmax(input, 0))
-   loss:addcmul(-1, input, target)
+   loss:add(linear)
    local weights = expandedWeights(self, input)
    if weights then
       loss:cmul(weights)

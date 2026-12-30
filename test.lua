@@ -10094,6 +10094,61 @@ function nntest.EmbeddingBagFirstOffset()
    end
 end
 
+function nntest.BCEWithLogitsCriterionPrecision()
+   local r = 4.248354255291589e-18  -- log1p(exp(-40))
+   for _, kind in ipairs{'torch.FloatTensor', 'torch.DoubleTensor'} do
+      local function tensor(values) return torch.Tensor(values):type(kind) end
+      local tol = kind == 'torch.FloatTensor' and 1e-6 or 1e-12
+      local function check(actual, expected, label)
+         -- An absolute tolerance would accept zero for the small losses.
+         mytester:assert(actual > 0 and math.abs(actual / expected - 1) <= tol,
+            string.format('%s %s: expected %g, got %g', kind, label, expected, actual))
+      end
+
+      local crit = nn.BCEWithLogitsCriterion():type(kind)
+      local positive = crit:forward(tensor{40}, tensor{1})
+      local negative = crit:forward(tensor{-40}, tensor{0})
+      check(positive, r, 'positive logit')
+      check(negative, r, 'negative logit')
+      check(positive, negative, 'symmetry')
+
+      crit.reduce = false
+      local pair = crit:forward(tensor{40, -40}, tensor{1, 0})
+      check(pair[1], r, 'unreduced positive logit')
+      check(pair[2], r, 'unreduced negative logit')
+
+      local input = tensor{{40, -40}, {-40, 40}}
+      local target = tensor{{1, 0}, {0, 1}}
+      local savedInput, savedTarget = input:clone(), target:clone()
+      local function checkWeights(weights, factors, total)
+         local savedWeights = weights and weights:clone()
+         local c = nn.BCEWithLogitsCriterion(weights, false):type(kind)
+         c.reduce = false
+         local losses = c:forward(input, target)
+         for i = 1, 2 do
+            for j = 1, 2 do
+               check(losses[i][j], factors[i][j] * r, 'element ' .. i .. ',' .. j)
+            end
+         end
+         c.reduce = true
+         check(c:forward(input, target), total * r, 'sum')
+         c.sizeAverage = true
+         check(c:forward(input, target), total * r / 4, 'mean')
+         mytester:assertTensorEq(input, savedInput, 0, 'input changed')
+         mytester:assertTensorEq(target, savedTarget, 0, 'target changed')
+         if weights then mytester:assertTensorEq(weights, savedWeights, 0, 'weights changed') end
+      end
+      checkWeights(nil, {{1, 1}, {1, 1}}, 4)
+      checkWeights(tensor{2, 3}, {{2, 3}, {2, 3}}, 10)
+      checkWeights(tensor{{1, 2}, {3, 4}}, {{1, 2}, {3, 4}}, 10)
+
+      local fractional = crit:forward(tensor{2, -2}, tensor{0.25, 0.75})
+      local expected = 1.5 + math.log(1 + math.exp(-2))
+      check(fractional[1], expected, 'fractional target 0.25')
+      check(fractional[2], expected, 'fractional target 0.75')
+   end
+end
+
 function nntest.BCEWithLogitsCriterion()
    local input, target = torch.randn(5, 4):mul(3), torch.rand(5, 4):gt(0.5):double()
    for _, sizeAverage in ipairs{true, false} do
