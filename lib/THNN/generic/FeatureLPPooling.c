@@ -197,7 +197,7 @@ THNN_(FeatureLPPooling_updateOutput)(
     THNN_(FeatureLPPooling_upcastCPU)(input, batchMode);
 
   // Make sure the feature dimension is properly sized
-  THArgCheck(inputDesc.size[1] >= width, 3,
+  THArgCheck(inputDesc.size[1] >= (FEATURE_LP_SIZE_TYPE) width, 3,
              "input: feature dimension must be >= width");
 
   // Make sure that width and stride are within range

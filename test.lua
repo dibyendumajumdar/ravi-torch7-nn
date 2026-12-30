@@ -6055,7 +6055,8 @@ function nntest.LookupTable()
    -- input can have duplicates
    local input = torch.repeatTensor(all_index:narrow(1,1,nIndex), 2)
    local maxNorm = math.random()
-   for _, normType in ipairs{1, 2, math.random()} do
+   -- the third norm type is kept away from 0: a p-norm with p below about 0.002 overflows to inf
+   for _, normType in ipairs{1, 2, 0.1 + 0.9 * math.random()} do
       local module = nn.LookupTable(totalIndex, entry_size, 0, maxNorm, normType)
       local oriW = module.weight:clone()
       local output = module:updateOutput(input)
@@ -9100,6 +9101,96 @@ function nntest.FeatureLPPooling()
    testJacobian2dBatch()
    testJacobian3dNoBatch()
    testJacobian3dBatch()
+end
+
+-- Checks taken from PyTorch v0.4.0 (and the same check added to the dilated convolutions):
+-- a kernel larger than the padded input must be refused. Integer division rounds towards zero,
+-- so before this (2 + 0 - 3) / 2 + 1 gave an output size of 1 and the layer read beyond the input.
+function nntest.ConvolutionKernelLargerThanInput()
+   local function check(module, input, name)
+      mytester:assertErrorPattern(function() module:forward(input) end,
+         "Kernel size can't", name .. ' accepts a kernel larger than the input')
+   end
+   check(nn.SpatialConvolutionMM(1, 1, 3, 3, 2, 2), torch.rand(1, 2, 2), 'SpatialConvolutionMM')
+   check(nn.SpatialConvolution(1, 1, 3, 3, 2, 2), torch.rand(2, 1, 2, 2), 'SpatialConvolution')
+   check(nn.SpatialConvolution(1, 1, 3, 1, 2, 1), torch.rand(1, 5, 2), 'SpatialConvolution width')
+   check(nn.SpatialDilatedConvolution(1, 1, 2, 2, 3, 3, 0, 0, 2, 2), torch.rand(1, 2, 2), 'SpatialDilatedConvolution')
+   check(nn.VolumetricConvolution(1, 1, 3, 3, 3, 2, 2, 2), torch.rand(1, 2, 2, 2), 'VolumetricConvolution')
+   check(nn.VolumetricConvolution(1, 1, 3, 1, 1, 2, 1, 1), torch.rand(2, 1, 2, 4, 4), 'VolumetricConvolution depth')
+   check(nn.VolumetricDilatedConvolution(1, 1, 2, 2, 2, 3, 3, 3, 0, 0, 0, 2, 2, 2), torch.rand(1, 2, 2, 2),
+      'VolumetricDilatedConvolution')
+
+   -- padding counts towards the input size, and a kernel that just fits is fine
+   local output = nn.SpatialConvolution(1, 1, 3, 3, 2, 2, 1, 1):forward(torch.rand(1, 2, 2))
+   mytester:asserteq(output:size(2), 1, 'padded output height')
+   mytester:asserteq(output:size(3), 1, 'padded output width')
+   output = nn.SpatialDilatedConvolution(1, 1, 2, 2, 3, 3, 0, 0, 2, 2):forward(torch.rand(1, 3, 3))
+   mytester:asserteq(output:size(2), 1, 'dilated output height')
+   output = nn.VolumetricConvolution(1, 1, 3, 3, 3, 2, 2, 2, 1, 1, 1):forward(torch.rand(1, 2, 2, 2))
+   mytester:asserteq(output:size(2), 1, 'padded volumetric output depth')
+   output = nn.VolumetricDilatedConvolution(1, 1, 2, 2, 2, 3, 3, 3, 0, 0, 0, 2, 2, 2):forward(torch.rand(1, 3, 3, 3))
+   mytester:asserteq(output:size(2), 1, 'dilated volumetric output depth')
+end
+
+-- Reflection needs padding smaller than the input; a larger padding read outside the input.
+function nntest.SpatialReflectionPadding_paddingTooLarge()
+   local input = torch.rand(1, 3, 4)
+   mytester:assertErrorPattern(function() nn.SpatialReflectionPadding(4, 0, 0, 0):forward(input) end,
+      'Padding size should be less than', 'left padding equal to the width is accepted')
+   mytester:assertErrorPattern(function() nn.SpatialReflectionPadding(0, 5, 0, 0):forward(input) end,
+      'Padding size should be less than', 'right padding larger than the width is accepted')
+   mytester:assertErrorPattern(function() nn.SpatialReflectionPadding(0, 0, 3, 0):forward(input) end,
+      'Padding size should be less than', 'top padding equal to the height is accepted')
+   mytester:assertErrorPattern(function() nn.SpatialReflectionPadding(0, 0, 0, 3):forward(input) end,
+      'Padding size should be less than', 'bottom padding equal to the height is accepted')
+   -- the largest allowed padding
+   local output = nn.SpatialReflectionPadding(3, 3, 2, 2):forward(input)
+   mytester:asserteq(output:size(2), 7, 'output height')
+   mytester:asserteq(output:size(3), 10, 'output width')
+   mytester:asserteq(output[1][3][1], input[1][1][4], 'reflected value')
+   mytester:asserteq(output[1][1][4], input[1][3][1], 'reflected value, rows')
+end
+
+-- An output of size out with pooling regions of size pool fits when out + pool - 1 == input.
+-- This was refused before.
+function nntest.SpatialFractionalMaxPooling_exactFit()
+   local input = torch.rand(2, 5, 4)   -- height 5, width 4
+   local module = nn.SpatialFractionalMaxPooling(2, 2, 3, 4)   -- output width 3, height 4
+   local output = module:forward(input)
+   mytester:asserteq(output:size(2), 4, 'output height')
+   mytester:asserteq(output:size(3), 3, 'output width')
+   -- with one position possible for each region, the result is a plain 2x2 max pooling with step 1
+   local expected = nn.SpatialMaxPooling(2, 2, 1, 1):forward(input)
+   mytester:assertTensorEq(output, expected, 0, 'exact fit result')
+   local gradInput = module:backward(input, output:clone():fill(1))
+   mytester:asserteq(gradInput:sum(), output:nElement(), 'gradient sum')
+   mytester:assertError(function()
+      nn.SpatialFractionalMaxPooling(2, 2, 4, 4):forward(input)
+   end, 'output wider than fits is accepted')
+end
+
+-- updateOutput used to rely on the caller to size save_mean and save_std,
+-- and backward resized gradInput inside the parallel loop.
+function nntest.BatchNormalization_buffers()
+   local input = torch.rand(6, 4)
+   local module = nn.BatchNormalization(4)
+   module.save_mean = torch.Tensor()
+   module.save_std = torch.Tensor()
+   local output = module:forward(input)
+   mytester:asserteq(module.save_mean:nElement(), 4, 'save_mean size')
+   mytester:asserteq(module.save_std:nElement(), 4, 'save_std size')
+   mytester:assertTensorEq(module.save_mean, input:mean(1):squeeze(), 1e-12, 'save_mean value')
+   mytester:assertTensorEq(output:mean(1):squeeze(), torch.zeros(4), 1e-12, 'output mean')
+   module.gradInput = torch.Tensor()
+   local gradInput = module:backward(input, torch.rand(6, 4))
+   mytester:assertTableEq(gradInput:size():totable(), {6, 4}, 'gradInput size')
+
+   local simodule = nn.SpatialBatchNormalization(3)
+   local siinput = torch.rand(2, 3, 4, 5)
+   simodule:forward(siinput)
+   simodule.gradInput = torch.Tensor()
+   gradInput = simodule:backward(siinput, torch.rand(2, 3, 4, 5))
+   mytester:assertTableEq(gradInput:size():totable(), {2, 3, 4, 5}, 'spatial gradInput size')
 end
 
 mytester:add(nntest)
