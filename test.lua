@@ -5427,7 +5427,7 @@ function nntest.VolumetricFractionalMaxPooling_Ratio()
       local inH = math.random(minInH, minInH + 6)
 
       -- fix the pooling regions so they aren't regenerated with every
-      -- forward(), so testJacobian can work properly
+      -- forward(), so the Jacobian uses the same windows
       local module =
          nn.VolumetricFractionalMaxPooling(poolSizeT, poolSizeW, poolSizeH,
                                         reductionRatioT, reductionRatioW,
@@ -5452,7 +5452,13 @@ function nntest.VolumetricFractionalMaxPooling_Ratio()
          mytester:asserteq(output:size(3), math.floor(reductionRatioH * inH))
       end
 
-      local err = nn.Jacobian.testJacobian(module, input)
+      -- Keep maxima separated by much more than the 1e-6 Jacobian step.
+      -- testJacobian would replace this input with independent random draws.
+      local n = input:nElement()
+      input:copy(torch.randperm(n):mul(4 / n):add(-2))
+      local numerical = nn.Jacobian.forward(module, input)
+      local analytical = nn.Jacobian.backward(module, input)
+      local err = (numerical - analytical):abs():max()
       mytester:assertlt(err, precision, 'error on state')
    end
 end
